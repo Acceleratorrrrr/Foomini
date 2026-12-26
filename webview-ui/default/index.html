@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark" data-backdrop="acrylic">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Foomini · foobar2000</title>
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+  <!-- Dynamic Frosted Album-Art Backdrop + Translucent Background Spectrum -->
+  <div id="ambient-layer" aria-hidden="true">
+    <div id="ambient-cover-a" class="ambient-cover-img"></div>
+    <div id="ambient-cover-b" class="ambient-cover-img"></div>
+    <div id="ambient-scrim"></div>
+    <canvas id="bg-spectrum-canvas"></canvas>
+  </div>
+
+  <!-- Custom Frameless Glass Titlebar -->
+  <header id="titlebar">
+    <div class="tb-left">
+      <div class="brand-pill" id="brand-badge" title="Foomini v2.0.0 · foobar2000 WebView2">
+        <span class="brand-dot"></span>
+        <span class="brand-name">Foomini</span>
+      </div>
+      <button class="tb-chip" id="btn-prefs" title="打开设置菜单（输出 / SACD / DSP 管理 / 关于 / 详细设置）">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span>设置</span>
+      </button>
+    </div>
+
+    <div class="tb-drag" id="tb-drag-region" title="按住拖动窗口，双击最大化">
+      <span id="tb-now-playing">foobar2000 · Foomini</span>
+    </div>
+
+    <div class="tb-right">
+      <button class="tb-chip accent" id="btn-add-widget" title="向当前平铺布局中添加新组件">
+        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/></svg>
+        <span>组件</span>
+      </button>
+      <button class="tb-chip" id="btn-presets" title="切换布局预设 / 外观材质">
+        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M9 12h12"/></svg>
+        <span>布局</span>
+      </button>
+      <button class="tb-chip" id="btn-edit-mode" title="切换布局编辑 / 锁定模式">
+        <svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+        <span id="edit-mode-label">编辑</span>
+      </button>
+      <button class="tb-chip" id="btn-touch-mode" title="手机串流 / 触控适配模式（单击播歌、放大触控热区、长按菜单）">
+        <svg viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-4 0v4M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8l-1.6-1.6a2 2 0 0 0-2.8 2.8l5.1 5.1A6 6 0 0 0 11 22h2a6 6 0 0 0 6-6v-5a2 2 0 0 0-1-1.73"/></svg>
+        <span id="touch-mode-label">触控</span>
+      </button>
+      <button class="tb-icon" id="btn-desktop-lyrics" title="开关现代 WebView2 桌面歌词（支持逐字进度与鼠标穿透）">
+        <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 10h10M9 14h6"/></svg>
+      </button>
+      <button class="tb-icon" id="btn-backdrop" title="切换明暗主题（自动随封面 / 深色 / 浅色）">
+        <svg viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/></svg>
+      </button>
+      <button class="tb-icon" id="btn-ontop" title="窗口置顶">
+        <svg viewBox="0 0 24 24"><path d="M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16h14v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76z"/></svg>
+      </button>
+      <div class="tb-sep"></div>
+      <button class="win-btn" id="win-min" title="最小化">
+        <svg viewBox="0 0 12 12"><path d="M2 6h8"/></svg>
+      </button>
+      <button class="win-btn" id="win-max" title="最大化 / 还原">
+        <svg viewBox="0 0 12 12"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1.2"/></svg>
+      </button>
+      <button class="win-btn close" id="win-close" title="关闭">
+        <svg viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- BSP Auto-Fill Non-Overlapping Tiling Workspace -->
+  <main id="workspace">
+    <div id="tiling-root"></div>
+    <div id="drop-overlay" class="hidden" aria-hidden="true">
+      <div id="drop-preview"></div>
+      <div id="drop-label"></div>
+    </div>
+    <div id="edit-banner" class="hidden">
+      <span>平铺编辑模式：拖动分隔线自动伸缩 · 拖动标题栏到其他组件四周即可拆分/互换 · 点击 × 移除后自动补满</span>
+      <div class="edit-banner-actions">
+        <button class="pill-btn" id="btn-banner-add">+ 添加组件</button>
+        <button class="pill-btn primary" id="btn-banner-done">完成编辑</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- Widget Catalog Modal -->
+  <div id="modal-widgets" class="modal-backdrop hidden">
+    <div class="modal-glass">
+      <div class="modal-header">
+        <div>
+          <h3>组件库</h3>
+          <p id="widget-modal-sub">添加组件会自动拆分当前最大区域并无缝填满，绝不重叠</p>
+        </div>
+        <button class="icon-close" data-close="modal-widgets">×</button>
+      </div>
+      <div id="widget-catalog-grid" class="catalog-grid"></div>
+    </div>
+  </div>
+
+  <!-- Layout Presets & Appearance Modal -->
+  <div id="modal-presets" class="modal-backdrop hidden">
+    <div class="modal-glass small">
+      <div class="modal-header">
+        <div>
+          <h3>布局预设与毛玻璃外观</h3>
+          <p>平铺布局自适应任意窗口尺寸，绝不留白、绝不重叠</p>
+        </div>
+        <button class="icon-close" data-close="modal-presets">×</button>
+      </div>
+      <div class="presets-section">
+        <div class="section-label">平铺布局预设</div>
+        <div class="preset-cards">
+          <button class="preset-card" data-preset="studio">
+            <strong>标准均衡</strong>
+            <span>封面 · 规格 · 同步歌词 · 播控 · 播放列表（频谱在背景）</span>
+          </button>
+          <button class="preset-card" data-preset="lyricFocus">
+            <strong>沉浸歌词</strong>
+            <span>大封面 · 宽屏动态歌词 · 底部播控（频谱在背景）</span>
+          </button>
+          <button class="preset-card" data-preset="library">
+            <strong>媒体库探索</strong>
+            <span>封面 · 规格 · 专辑墙媒体库 · 列表 · 歌词 · 播控</span>
+          </button>
+          <button class="preset-card" data-preset="touch">
+            <strong>串流触控</strong>
+            <span>大歌词 · 大列表 · 通栏大播控（适合手机横屏串流）</span>
+          </button>
+        </div>
+      </div>
+      <div class="presets-section">
+        <div class="section-label">毛玻璃、背景频谱与动态强调色</div>
+        <div class="appearance-controls">
+          <label class="ctrl-row">
+            <span>明暗主题模式</span>
+            <select id="sel-theme-mode">
+              <option value="auto">随封面亮暗自动切换（推荐）</option>
+              <option value="dark">始终深色模式</option>
+              <option value="light">始终浅色模式</option>
+            </select>
+          </label>
+          <label class="ctrl-row">
+            <span>窗口材质</span>
+            <select id="sel-backdrop">
+              <option value="acrylic">专辑毛玻璃 + Windows 亚克力 (Acrylic)</option>
+              <option value="mica">专辑毛玻璃 + Windows 云母 (Mica)</option>
+              <option value="solid">纯专辑毛玻璃 (独立不透桌面)</option>
+            </select>
+          </label>
+          <label class="ctrl-row">
+            <span><span id="lbl-bg-bright">背景亮度</span> <em id="val-bg-bright">74%</em></span>
+            <input type="range" id="rng-bg-bright" min="30" max="135" step="2" value="74" />
+          </label>
+          <label class="ctrl-row">
+            <span>背景半透明频谱</span>
+            <select id="sel-bg-spectrum">
+              <option value="bars">柔和极光柱状</option>
+              <option value="wave">流体声波曲线</option>
+              <option value="mirror">中心镜像波纹</option>
+              <option value="off">关闭背景频谱</option>
+            </select>
+          </label>
+          <label class="ctrl-row">
+            <span>背景频谱不透明度 <em id="val-spec-alpha">52%</em></span>
+            <input type="range" id="rng-spec-alpha" min="8" max="80" step="2" value="52" />
+          </label>
+          <label class="ctrl-row">
+            <span>背景频谱模糊度 <em id="val-spec-blur">10px</em></span>
+            <input type="range" id="rng-spec-blur" min="0" max="30" step="2" value="10" />
+          </label>
+          <label class="ctrl-row">
+            <span>卡片透明度 <em id="val-alpha">32%</em></span>
+            <input type="range" id="rng-alpha" min="10" max="72" step="1" value="32" />
+          </label>
+          <label class="ctrl-row">
+            <span>背景封面模糊度 <em id="val-bg-blur">42px</em></span>
+            <input type="range" id="rng-bg-blur" min="16" max="90" step="2" value="42" />
+          </label>
+          <label class="ctrl-row">
+            <span>卡片实时二次模糊（默认关，开启会增加 CPU/GPU 占用）</span>
+            <input type="checkbox" id="chk-card-blur" />
+          </label>
+          <label class="ctrl-row">
+            <span>手机串流 / 触控适配模式（单击播歌、放大触控热区）</span>
+            <input type="checkbox" id="chk-touch-mode" />
+          </label>
+          <label class="ctrl-row">
+            <span>严格歌名匹配歌词（未匹配视为纯音乐不自动拉取）</span>
+            <input type="checkbox" id="chk-strict-lyrics" checked />
+          </label>
+        </div>
+      </div>
+      <div class="presets-section">
+        <div class="section-label">foobar2000 界面模块与重置</div>
+        <div class="module-row">
+          <button class="pill-btn" id="btn-switch-ui">切换回 Columns UI / 其他界面...</button>
+          <button class="pill-btn" id="btn-reset-layout">重置默认平铺布局</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Manual / ESLyric Multi-Source Lyric Search Modal -->
+  <div id="modal-lyric-search" class="modal-backdrop hidden">
+    <div class="modal-glass">
+      <div class="modal-header">
+        <div>
+          <h3 id="lrc-modal-title">ESLyric 多源歌词搜索</h3>
+          <p id="lrc-modal-sub">自动并行检索 ESLyric 本地库、QQ音乐 (QRC 逐字)、网易云 (YRC 逐字)、酷狗 (KRC)、LRCLIB 与 eLyrics，可预览并一键选用</p>
+        </div>
+        <button class="icon-close" data-close="modal-lyric-search">×</button>
+      </div>
+      <div class="lyric-search-bar">
+        <input type="text" id="inp-lrc-title" placeholder="歌曲名" />
+        <input type="text" id="inp-lrc-artist" placeholder="歌手（可选）" />
+        <button class="pill-btn primary" id="btn-lrc-do-search">ESLyric 搜索</button>
+      </div>
+      <div id="lrc-search-results" class="lrc-results-list"></div>
+    </div>
+  </div>
+
+  <!-- UI Module Switcher Modal -->
+  <div id="modal-ui-modules" class="modal-backdrop hidden">
+    <div class="modal-glass small">
+      <div class="modal-header">
+        <div>
+          <h3>切换 foobar2000 界面模块</h3>
+          <p>切换后 foobar2000 将自动重启应用新界面</p>
+        </div>
+        <button class="icon-close" data-close="modal-ui-modules">×</button>
+      </div>
+      <div id="ui-modules-list" class="modules-list"></div>
+    </div>
+  </div>
+
+  <!-- Playlist Context Menu -->
+  <div id="pl-context-menu" class="pl-ctx-menu hidden" role="menu">
+    <button class="pl-ctx-item" data-pl-act="rename">✏️ 重命名播放列表</button>
+    <button class="pl-ctx-item danger" data-pl-act="delete">🗑️ 删除播放列表</button>
+    <div class="pl-ctx-sep"></div>
+    <button class="pl-ctx-item" data-pl-act="create">➕ 新建播放列表</button>
+  </div>
+
+  <!-- Single-Track Floating Context Menu -->
+  <div id="track-context-menu" class="pl-ctx-menu hidden" role="menu">
+    <button class="pl-ctx-item" data-tr-act="play">▶ 立即播放</button>
+    <button class="pl-ctx-item" data-tr-act="queue">📑 添加到播放队列</button>
+    <button class="pl-ctx-item" data-tr-act="love" id="tctx-love-item">♡ 添加红心收藏</button>
+    <div class="pl-ctx-sep"></div>
+    <button class="pl-ctx-item accent" data-tr-act="edit-tags">✏️ 手动编辑标签</button>
+    <button class="pl-ctx-item" data-tr-act="batch-album">💿 批量编辑整张专辑标签</button>
+    <button class="pl-ctx-item" data-tr-act="batch-album-rg">🎚️ 批量调整整张专辑增益</button>
+    <button class="pl-ctx-item" data-tr-act="rg-scan">🔍 扫描此曲播放增益</button>
+    <button class="pl-ctx-item" data-tr-act="enter-batch">☑️ 进入批量选择模式</button>
+    <div class="pl-ctx-sep"></div>
+    <button class="pl-ctx-item" data-tr-act="explorer">📁 在资源管理器中定位</button>
+    <button class="pl-ctx-item danger" data-tr-act="remove" id="tctx-remove-item">🗑️ 从播放列表移除</button>
+    <div class="pl-ctx-sep"></div>
+    <button class="pl-ctx-item" data-tr-act="native">⚙️ foobar2000 原生右键菜单 ▸</button>
+  </div>
+
+  <!-- Single-Track Manual Tag Editor Modal -->
+  <div id="modal-tag-editor" class="modal-backdrop hidden">
+    <div class="modal-glass te-modal">
+      <div class="modal-header">
+        <div style="min-width:0;">
+          <h3 id="te-track-title">手动编辑标签</h3>
+          <p id="te-track-spec">音频文件</p>
+          <p id="te-track-path" class="te-path-line"></p>
+        </div>
+        <button class="icon-close" data-close="modal-tag-editor">×</button>
+      </div>
+      <div class="te-scroll-body">
+        <div class="te-section">
+          <div class="section-label">标准元数据标签</div>
+          <div id="te-std-grid" class="te-std-grid"></div>
+        </div>
+        <div class="te-section">
+          <div class="te-sec-head">
+            <div class="section-label" style="margin:0;">播放增益 (ReplayGain)</div>
+            <div class="te-sec-actions">
+              <button class="mini-btn accent-btn" id="btn-te-rg-scan">🔍 扫描此曲增益</button>
+              <button class="mini-btn" id="btn-te-rg-clear">🧹 清除增益</button>
+            </div>
+          </div>
+          <div class="te-rg-grid">
+            <label class="te-field">
+              <span>音轨增益 (dB)</span>
+              <input type="text" class="glass-input" id="te-rg-track-gain" placeholder="如 -6.50 dB" />
+            </label>
+            <label class="te-field">
+              <span>音轨峰值 (Peak)</span>
+              <input type="text" class="glass-input" id="te-rg-track-peak" placeholder="如 0.985412" />
+            </label>
+            <label class="te-field">
+              <span>专辑增益 (dB)</span>
+              <input type="text" class="glass-input" id="te-rg-album-gain" placeholder="如 -7.10 dB" />
+            </label>
+            <label class="te-field">
+              <span>专辑峰值 (Peak)</span>
+              <input type="text" class="glass-input" id="te-rg-album-peak" placeholder="如 0.998120" />
+            </label>
+          </div>
+        </div>
+        <div class="te-section">
+          <div class="te-sec-head">
+            <div class="section-label" style="margin:0;">自定义 / 其他内嵌标签</div>
+            <button class="mini-btn" id="btn-te-add-extra">+ 添加自定义字段</button>
+          </div>
+          <div id="te-extra-list" class="te-extra-list"></div>
+        </div>
+      </div>
+      <div class="te-footer">
+        <button class="pill-btn" id="btn-te-native-props">打开 fb2k 原生属性</button>
+        <div class="te-footer-right">
+          <button class="pill-btn" data-close="modal-tag-editor">取消</button>
+          <button class="pill-btn primary" id="btn-te-save">保存标签</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Batch Track Processing Modal (Batch Tags & ReplayGain) -->
+  <div id="modal-batch-edit" class="modal-backdrop hidden">
+    <div class="modal-glass be-modal">
+      <div class="modal-header">
+        <div>
+          <h3 id="be-title">批量处理曲目</h3>
+          <p id="be-sub">支持修改整张专辑标签、自动音轨编号与播放增益 (ReplayGain)</p>
+        </div>
+        <button class="icon-close" data-close="modal-batch-edit">×</button>
+      </div>
+      <div class="be-tabs">
+        <button class="be-tab active" data-btab="tags">✏️ 批量修改标签</button>
+        <button class="be-tab" data-btab="replaygain">🎚️ 批量播放增益 (ReplayGain)</button>
+      </div>
+      <div class="be-scroll-body">
+        <!-- Tab 1: Batch Tags -->
+        <div id="be-panel-tags">
+          <div class="be-hint">勾选左侧复选框（或直接输入内容）即可将字段统一应用到所有选中曲目；勾选但留空则清空该字段。</div>
+          <div id="be-tag-grid" class="be-tag-grid"></div>
+          <div class="be-extra-card">
+            <label class="be-chk-inline">
+              <input type="checkbox" id="be-auto-tracknum" />
+              <span>按当前选中顺序自动写入音轨号（1 ~ N）与总音轨数 (TOTALTRACKS)</span>
+            </label>
+            <div class="be-custom-row">
+              <input type="text" class="glass-input" id="be-custom-key" placeholder="批量自定义字段名 (如 PUBLISHER)" />
+              <input type="text" class="glass-input" id="be-custom-val" placeholder="统一写入值" />
+              <label class="be-chk-inline" style="flex-shrink:0;">
+                <input type="checkbox" id="be-custom-del" />
+                <span>删除此字段</span>
+              </label>
+            </div>
+          </div>
+          <div class="te-footer" style="border-top:none;padding:12px 0 0;">
+            <span class="te-empty-hint" style="margin:0;">写入操作将直接更新音频文件内嵌标签</span>
+            <div class="te-footer-right">
+              <button class="pill-btn" data-close="modal-batch-edit">关闭</button>
+              <button class="pill-btn primary" id="btn-be-save-tags">应用批量标签修改</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Batch ReplayGain -->
+        <div id="be-panel-rg" class="hidden">
+          <div class="be-rg-toolbar">
+            <button class="pill-btn primary" id="btn-be-rg-scan-album">💿 整张专辑扫描增益 (Album + Track)</button>
+            <button class="pill-btn" id="btn-be-rg-scan-track">🎵 逐首扫描单曲增益</button>
+            <button class="pill-btn danger" id="btn-be-rg-clear">🧹 清除所选增益</button>
+            <button class="pill-btn" id="btn-be-rg-refresh">🔄 刷新数值</button>
+            <button class="pill-btn" id="btn-be-rg-native">⚙️ fb2k 原生编辑增益</button>
+          </div>
+
+          <div class="be-rg-table-wrap">
+            <table class="be-rg-table">
+              <thead>
+                <tr>
+                  <th style="width:34px;">#</th>
+                  <th>曲目</th>
+                  <th style="width:94px;">音轨增益</th>
+                  <th style="width:86px;">音轨峰值</th>
+                  <th style="width:94px;">专辑增益</th>
+                  <th style="width:86px;">专辑峰值</th>
+                </tr>
+              </thead>
+              <tbody id="be-rg-tbody"></tbody>
+            </table>
+          </div>
+
+          <div class="be-rg-cards">
+            <div class="sh-card">
+              <div class="section-label">手动统一设定增益值</div>
+              <div class="be-rg-manual-grid">
+                <label class="te-field">
+                  <span>专辑增益 (dB)</span>
+                  <input type="text" class="glass-input" id="be-rg-set-album-gain" placeholder="如 -6.50" />
+                </label>
+                <label class="te-field">
+                  <span>专辑峰值</span>
+                  <input type="text" class="glass-input" id="be-rg-set-album-peak" placeholder="如 0.995000" />
+                </label>
+                <label class="te-field">
+                  <span>音轨增益 (dB)</span>
+                  <input type="text" class="glass-input" id="be-rg-set-track-gain" placeholder="可选，留空不改" />
+                </label>
+                <label class="te-field">
+                  <span>音轨峰值</span>
+                  <input type="text" class="glass-input" id="be-rg-set-track-peak" placeholder="可选，留空不改" />
+                </label>
+              </div>
+              <div style="display:flex;justify-content:flex-end;margin-top:8px;">
+                <button class="pill-btn primary" id="btn-be-rg-write">批量写入增益标签</button>
+              </div>
+            </div>
+
+            <div class="sh-card">
+              <div class="section-label">整张专辑相对微调 (±dB 偏移)</div>
+              <div class="be-rg-delta-row">
+                <select id="be-rg-delta-target" class="glass-select">
+                  <option value="both">同时微调专辑 + 音轨增益</option>
+                  <option value="album">仅微调专辑增益</option>
+                  <option value="track">仅微调音轨增益</option>
+                </select>
+                <input type="text" class="glass-input" id="be-rg-delta" placeholder="例如 +1.5 或 -2.0 (dB)" />
+                <button class="pill-btn primary" id="btn-be-rg-apply-delta">应用微调</button>
+              </div>
+              <div class="section-label" style="margin-top:12px;">全局播放增益回放策略 (实时生效)</div>
+              <div class="be-rg-global-grid">
+                <label class="ctrl-row">
+                  <span>来源模式</span>
+                  <select id="be-rg-src-mode">
+                    <option value="none">关闭 (None)</option>
+                    <option value="track">音轨 (Track)</option>
+                    <option value="album">专辑 (Album)</option>
+                    <option value="byPlaybackOrder">按播放顺序自动</option>
+                  </select>
+                </label>
+                <label class="ctrl-row">
+                  <span>处理方式</span>
+                  <select id="be-rg-proc-mode">
+                    <option value="none">无处理</option>
+                    <option value="gain">应用增益</option>
+                    <option value="gain_and_peak">应用增益并防削波</option>
+                    <option value="peak">仅根据峰值防削波</option>
+                  </select>
+                </label>
+                <label class="ctrl-row">
+                  <span>有增益前置 <em id="be-rg-preamp-with-val">0.0 dB</em></span>
+                  <input type="range" id="be-rg-preamp-with" min="-20" max="20" step="0.5" value="0" />
+                </label>
+                <label class="ctrl-row">
+                  <span>无增益前置 <em id="be-rg-preamp-without-val">0.0 dB</em></span>
+                  <input type="range" id="be-rg-preamp-without" min="-20" max="20" step="0.5" value="0" />
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Safe Batch Delete Confirmation Modal -->
+  <div id="modal-batch-delete" class="modal-backdrop hidden">
+    <div class="modal-glass tiny">
+      <div class="modal-header">
+        <div>
+          <h3 id="bd-title">批量删除曲目</h3>
+          <p>默认仅从当前播放列表移除，不删除硬盘原文件</p>
+        </div>
+        <button class="icon-close" data-close="modal-batch-delete">×</button>
+      </div>
+      <div class="pl-action-body">
+        <pre id="bd-list-preview" class="bd-preview"></pre>
+        <label class="bd-danger-chk">
+          <input type="checkbox" id="bd-chk-disk" />
+          <span>⚠️ 同时从硬盘永久删除这些音频文件（不可恢复，CUE/ISO 分轨将自动跳过物理删除）</span>
+        </label>
+        <div class="pl-action-footer">
+          <button class="pill-btn" data-close="modal-batch-delete">取消</button>
+          <button class="pill-btn primary" id="btn-bd-confirm">从播放列表移除</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- First-Level WebView2 Settings Menu (Output / SACD / DSP Manager / Detailed Settings) -->
+  <div id="modal-settings-hub" class="modal-backdrop hidden">
+    <div class="modal-glass sh-modal">
+      <div class="modal-header">
+        <div>
+          <h3>音频与播放设置</h3>
+          <p>常用核心设置快捷面板 · 随时可点左下角进入 foobar2000 原生详细设置</p>
+        </div>
+        <button class="icon-close" data-close="modal-settings-hub">×</button>
+      </div>
+      <div class="sh-layout">
+        <nav class="sh-sidebar" aria-label="一级设置菜单">
+          <button class="sh-nav-btn active" data-sh-tab="output">
+            <span class="sh-nav-icon">🔊</span>
+            <span class="sh-nav-text"><strong>输出</strong><small>设备 · 缓冲 · 增益</small></span>
+          </button>
+          <button class="sh-nav-btn" data-sh-tab="sacd">
+            <span class="sh-nav-icon">💿</span>
+            <span class="sh-nav-text"><strong>SACD</strong><small>DSD 直出 · 处理器</small></span>
+          </button>
+          <button class="sh-nav-btn" data-sh-tab="dsp">
+            <span class="sh-nav-icon">🎛️</span>
+            <span class="sh-nav-text"><strong>DSP 管理</strong><small>预设 · 效果链编排</small></span>
+          </button>
+          <button class="sh-nav-btn" data-sh-tab="about">
+            <span class="sh-nav-icon">ℹ️</span>
+            <span class="sh-nav-text"><strong>关于</strong><small>Foomini v2.0.0 · 署名</small></span>
+          </button>
+          <div class="sh-nav-spacer"></div>
+          <button class="sh-nav-btn detailed" id="btn-sh-detailed-nav">
+            <span class="sh-nav-icon">⚙️</span>
+            <span class="sh-nav-text"><strong>详细设置</strong><small>进入 fb2k 原生参数选项</small></span>
+          </button>
+        </nav>
+
+        <div class="sh-content">
+          <!-- Output Pane -->
+          <section id="sh-pane-output" class="sh-pane">
+            <div class="sh-card">
+              <div class="sh-card-top">
+                <div>
+                  <div class="section-label" style="margin-bottom:4px;">当前输出设备</div>
+                  <div id="sh-out-current-name" class="sh-big-value">读取中…</div>
+                </div>
+                <div id="sh-out-meta" class="sh-badge-row"></div>
+              </div>
+              <div class="sh-buf-row">
+                <span>缓冲长度 <em id="sh-out-buf-val">1000 ms</em></span>
+                <input type="range" id="sh-out-buf" min="50" max="2000" step="50" value="1000" />
+                <div class="sh-buf-presets">
+                  <button class="mini-btn" data-buf-preset="100">100ms</button>
+                  <button class="mini-btn" data-buf-preset="500">500ms</button>
+                  <button class="mini-btn" data-buf-preset="1000">1000ms</button>
+                  <button class="mini-btn" data-buf-preset="2000">2000ms</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="sh-card">
+              <div class="te-sec-head" style="margin-bottom:8px;">
+                <div class="section-label" style="margin:0;">切换输出设备（实时生效）</div>
+                <input type="text" id="inp-sh-out-search" class="glass-input" style="max-width:200px;" placeholder="筛选 WASAPI / ASIO / 设备…" />
+              </div>
+              <div id="sh-out-device-list" class="sh-device-list"></div>
+            </div>
+
+            <div class="sh-card">
+              <div class="section-label">快捷播放增益回放设置 (ReplayGain)</div>
+              <div class="be-rg-global-grid">
+                <label class="ctrl-row">
+                  <span>增益来源</span>
+                  <select id="sh-rg-source">
+                    <option value="none">关闭</option>
+                    <option value="track">音轨 (Track)</option>
+                    <option value="album">专辑 (Album)</option>
+                    <option value="byPlaybackOrder">按播放顺序自动</option>
+                  </select>
+                </label>
+                <label class="ctrl-row">
+                  <span>处理方式</span>
+                  <select id="sh-rg-proc">
+                    <option value="none">无处理</option>
+                    <option value="gain">应用增益</option>
+                    <option value="gain_and_peak">应用增益并防削波</option>
+                    <option value="peak">仅防削波</option>
+                  </select>
+                </label>
+                <label class="ctrl-row" style="grid-column:1 / -1;">
+                  <span>带增益曲目前置放大 <em id="sh-rg-preamp-val">0.0 dB</em></span>
+                  <input type="range" id="sh-rg-preamp" min="-20" max="20" step="0.5" value="0" />
+                </label>
+              </div>
+            </div>
+          </section>
+
+          <!-- SACD Pane -->
+          <section id="sh-pane-sacd" class="sh-pane hidden">
+            <div class="sh-card">
+              <div class="section-label">SACD / DSD 解码与输出状态</div>
+              <div id="sh-sacd-stream" class="sh-stream-row"></div>
+              <div id="sh-sacd-components" class="sh-badge-row" style="margin-top:8px;"></div>
+            </div>
+
+            <div class="sh-card">
+              <div class="te-sec-head">
+                <div>
+                  <div class="section-label" style="margin-bottom:2px;">DSD Processor 实时处理器</div>
+                  <div id="sh-sacd-dsdproc-status" class="sh-sub-note">检测中…</div>
+                </div>
+                <button class="pill-btn primary" id="btn-sh-sacd-dsdproc">启用 DSD Processor</button>
+              </div>
+            </div>
+
+            <div class="sh-card">
+              <div class="section-label">DSD / 独占直出设备快速切换</div>
+              <div id="sh-sacd-dsd-devices" class="sh-device-list compact"></div>
+            </div>
+
+            <div class="sh-card sh-sacd-native-box">
+              <div>
+                <div class="section-label" style="margin-bottom:4px;">foo_input_sacd 解码器深度参数</div>
+                <p class="sh-sub-note">
+                  输出类型（PCM / DSD / DSD+PCM）、PCM 转换采样率（44.1k ~ 352.8k）、音量与 LFE 补偿、DSD2PCM 滤波模式、声道优先（立体声/多声道）及 ISO 可编辑标签等解码器专属选项位于原生「参数选项 → 工具 → SACD」。播放 DSD 时如需动态频谱同步跳动，可将输出类型设为「DSD+PCM」。
+                </p>
+              </div>
+              <button class="pill-btn primary" id="btn-sh-sacd-open-native">打开原生 SACD 参数页 ↗</button>
+            </div>
+          </section>
+
+          <!-- DSP Manager Pane -->
+          <section id="sh-pane-dsp" class="sh-pane hidden">
+            <div class="sh-card">
+              <div class="sh-dsp-preset-bar">
+                <span class="section-label" style="margin:0;flex-shrink:0;">DSP 预设</span>
+                <select id="sh-dsp-presets" class="glass-select" style="flex:1;"></select>
+                <button class="pill-btn primary" id="btn-sh-dsp-apply-preset">应用预设</button>
+                <button class="pill-btn" id="btn-sh-dsp-refresh" title="刷新 DSP 状态">刷新</button>
+              </div>
+            </div>
+
+            <div class="sh-dsp-columns">
+              <div class="sh-card sh-dsp-col">
+                <div class="te-sec-head" style="margin-bottom:8px;">
+                  <div class="section-label" style="margin:0;">已激活的 DSP 链 <em id="sh-dsp-active-count">0 个</em></div>
+                  <button class="mini-btn" id="btn-sh-dsp-clear">清空直通</button>
+                </div>
+                <div id="sh-dsp-active-list" class="sh-dsp-list"></div>
+              </div>
+
+              <div class="sh-card sh-dsp-col">
+                <div class="te-sec-head" style="margin-bottom:8px;">
+                  <div class="section-label" style="margin:0;">可用 DSP 处理器</div>
+                </div>
+                <input type="text" id="inp-sh-dsp-search" class="glass-input" style="margin-bottom:8px;width:100%;" placeholder="搜索均衡器 / 重采样 / VST3…" />
+                <div id="sh-dsp-avail-list" class="sh-dsp-list"></div>
+              </div>
+            </div>
+
+            <div class="sh-sub-note" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:2px 4px;">
+              <span>需要微调单个 DSP 插件内部参数（如 VST3 界面、EQ 频段）时，可进入原生详细设置。</span>
+              <button class="mini-btn" id="btn-sh-dsp-open-native">打开原生 DSP 配置 ↗</button>
+            </div>
+          </section>
+
+          <!-- About Foomini Pane -->
+          <section id="sh-pane-about" class="sh-pane hidden">
+            <div class="sh-card sh-about-hero">
+              <div class="sh-about-brand">
+                <span class="sh-about-logo" aria-hidden="true"></span>
+                <div>
+                  <div class="sh-about-title-row">
+                    <h4>Foomini</h4>
+                    <span class="tech-badge hires">v2.0.0 正式版</span>
+                    <span class="tech-badge">MIT License</span>
+                  </div>
+                  <p class="sh-sub-note">面向 foobar2000 x64 的现代毛玻璃 WebView2 音频界面 · 自适应 BSP 平铺布局</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="sh-card">
+              <div class="section-label">创作者署名</div>
+              <div class="sh-about-credits">
+                <div class="sh-credit-card">
+                  <div class="sh-credit-avatar">書</div>
+                  <div class="sh-credit-info">
+                    <strong>無言書生</strong>
+                    <span>项目发起 · 产品设计 · 体验打磨与实机验收</span>
+                  </div>
+                </div>
+                <div class="sh-credit-card">
+                  <div class="sh-credit-avatar accent">哈</div>
+                  <div class="sh-credit-info">
+                    <strong>哈基米</strong>
+                    <span>架构实现 · 前端界面开发与音频桥接集成</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="sh-card">
+              <div class="section-label">核心特性</div>
+              <div class="sh-about-features">
+                <span>BSP 自适应无重叠平铺</span>
+                <span>深/浅色毛玻璃与封面动态取色</span>
+                <span>ESLyric 多源逐字歌词 &amp; 桌面穿透词</span>
+                <span>内嵌视频播放器与全屏同步</span>
+                <span>Sony Hi-Res 小金标认证标识</span>
+                <span>WAV UTF-16 无损改标与批量增益</span>
+                <span>单曲红心收藏 &amp; 触控串流适配</span>
+                <span>输出 / SACD / DSP 快捷管理</span>
+              </div>
+            </div>
+
+            <div class="sh-card">
+              <div class="section-label">开源协议与致谢</div>
+              <p class="sh-sub-note">
+                Foomini 前端界面代码基于 <strong>MIT License</strong> 开源发布。由衷致谢 <strong>foobar2000</strong>（Peter Pawlowski）以及 <code>foo_ui_webview2</code>、<code>foo_input_sacd</code>、<code>foo_dsd_processor</code>、<code>foo_uie_eslyric</code> 等优秀组件作者对音频社区的长期贡献。
+              </p>
+            </div>
+          </section>
+        </div>
+      </div>
+      <div class="te-footer">
+        <span class="te-empty-hint" style="margin:0;">Foomini v2.0.0 一级设置菜单 · 修改后实时同步至 foobar2000</span>
+        <div class="te-footer-right">
+          <button class="pill-btn primary" data-close="modal-settings-hub">完成</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Playlist Action Modal (Rename / Create / Delete Confirm) -->
+  <div id="modal-pl-action" class="modal-backdrop hidden">
+    <div class="modal-glass tiny">
+      <div class="modal-header">
+        <div>
+          <h3 id="pl-action-title">重命名播放列表</h3>
+          <p id="pl-action-sub"></p>
+        </div>
+        <button class="icon-close" data-close="modal-pl-action">×</button>
+      </div>
+      <div class="pl-action-body">
+        <input type="text" id="inp-pl-action-name" class="glass-input" placeholder="输入播放列表名称…" />
+        <div id="pl-action-confirm-msg" class="pl-confirm-msg hidden"></div>
+        <div class="pl-action-footer">
+          <button class="pill-btn" data-close="modal-pl-action">取消</button>
+          <button class="pill-btn primary" id="btn-pl-action-ok">确定</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-root"></div>
+
+  <!-- foo_ui_webview2 Official Bridge SDK -->
+  <script src="./vendor/bridge.global.js"></script>
+  <script src="./js/palette.js"></script>
+  <script src="./js/lyrics.js"></script>
+  <script src="./js/layout.js"></script>
+  <script src="./js/tag-tools.js"></script>
+  <script src="./js/settings-hub.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Foomini 桌面歌词</title>
+  <link rel="stylesheet" href="./css/desktop-lyrics.css" />
+</head>
+<body>
+  <div id="dl-shell" class="dl-shell style-pure">
+    <!-- Compact Hover Toolbar (hidden when mouse leaves or when locked) -->
+    <div id="dl-toolbar" class="dl-toolbar">
+      <div class="dl-drag-pill" id="dl-drag-handle" title="按住拖动桌面歌词位置">
+        <span class="dl-dot"></span>
+        <span id="dl-track-label">Foomini 桌面歌词</span>
+      </div>
+      <div class="dl-actions">
+        <button class="dl-btn" id="dl-prev" title="上一首">⏮</button>
+        <button class="dl-btn primary" id="dl-play" title="播放 / 暂停">▶</button>
+        <button class="dl-btn" id="dl-next" title="下一首">⏭</button>
+        <span class="dl-sep"></span>
+        <button class="dl-btn" id="dl-size-down" title="缩小字号">A-</button>
+        <button class="dl-btn" id="dl-size-up" title="放大字号">A+</button>
+        <span class="dl-sep"></span>
+        <div class="dl-align-group" role="group" aria-label="歌词对齐方式">
+          <button class="dl-btn dl-align-btn" id="dl-align-left" data-align="left" title="左对齐">
+            <svg viewBox="0 0 16 16"><path d="M2 3.5h12M2 8h8M2 12.5h10"/></svg>
+          </button>
+          <button class="dl-btn dl-align-btn active" id="dl-align-center" data-align="center" title="居中对齐">
+            <svg viewBox="0 0 16 16"><path d="M2 3.5h12M4 8h8M3 12.5h10"/></svg>
+          </button>
+          <button class="dl-btn dl-align-btn" id="dl-align-right" data-align="right" title="右对齐">
+            <svg viewBox="0 0 16 16"><path d="M2 3.5h12M6 8h8M4 12.5h10"/></svg>
+          </button>
+        </div>
+        <span class="dl-sep"></span>
+        <button class="dl-btn" id="dl-toggle-trans" title="显示 / 隐藏双语翻译">译</button>
+        <button class="dl-btn" id="dl-toggle-pill" title="切换纯净无框 / 毛玻璃底衬">框</button>
+        <button class="dl-btn" id="dl-lock" title="锁定桌面歌词（鼠标穿透）">🔒</button>
+        <button class="dl-btn close" id="dl-close" title="关闭桌面歌词">×</button>
+      </div>
+    </div>
+
+    <!-- Unlock pill shown ONLY when hovering while Click-Through Locked -->
+    <button id="dl-unlock-pill" class="dl-unlock-pill hidden" title="点击解锁桌面歌词">🔓 解锁桌面词</button>
+
+    <!-- Main Karaoke Desktop Lyrics Stage -->
+    <div id="dl-stage" class="dl-stage" title="按住拖动位置">
+      <div id="dl-primary" class="dl-primary">等待播放…</div>
+      <div id="dl-secondary" class="dl-secondary"></div>
+    </div>
+
+    <!-- Subtle resize corners (visible on hover when unlocked) -->
+    <div class="dl-resize-r" data-edge="right" title="拖动调整宽度"></div>
+    <div class="dl-resize-l" data-edge="left" title="拖动调整宽度"></div>
+    <div class="dl-resize-b" data-edge="bottom" title="拖动调整高度"></div>
+    <div class="dl-resize-br" data-edge="bottomRight" title="拖动调整尺寸"></div>
+  </div>
+
+  <script src="./vendor/bridge.global.js"></script>
+  <script src="./js/desktop-lyrics.js"></script>
+</body>
+</html>
