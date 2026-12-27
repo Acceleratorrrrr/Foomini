@@ -952,6 +952,149 @@
     return !!(na && nb && na === nb);
   }
 
+  function humanizeWriteError(rawErr) {
+    const s = String(rawErr || '').trim();
+    if (!s || /^(error|failure|failed|io-error|unknown|operation_failed)$/i.test(s)) {
+      return '文件可能带有 Windows「只读」属性、正在被占用，或所在目录无写入权限';
+    }
+    return s;
+  }
+
+  // Safely clear Windows FILE_ATTRIBUTE_READONLY (0x01) via rename -> writable copy -> trash backup.
+  // Windows NTFS allows renaming a Read-Only file and SHFileOperationW (moveToTrash) deletes it cleanly,
+  // while writing a new file via file.write creates a normal writable (RO=False) copy with zero external tools.
+  async function unlockReadOnlyFileInPlace(fsPath) {
+    if (!fsPath) return { unlocked: false, error: '文件路径无效' };
+    if (!global.fb?.file?.rename || !global.fb?.file?.delete) {
+      return { unlocked: false, error: '当前宿主不支持自动解除只读属性，请在资源管理器中取消文件「只读」勾选后重试' };
+    }
+    if ((!global.fb?.file?.read && !global.fb?.file?.readBinary)
+      || (!global.fb?.file?.write && !global.fb?.file?.writeBinary)) {
+      return { unlocked: false, error: '当前宿主不支持二进制读写以解除只读属性' };
+    }
+
+    let origSize = 0;
+    if (global.fb.file.getInfo) {
+      const info = await global.fb.file.getInfo(fsPath).catch(() => null);
+      origSize = Number(info?.size || 0);
+      if (origSize > 95 * 1024 * 1024) {
+        return {
+          unlocked: false,
+          reason: 'too-large',
+          error: '文件可能带有 Windows「只读」属性且体积超过 95MB，无法自动解除只读，请在资源管理器右键属性取消「只读」后重试',
+        };
+      }
+    }
+
+    let rawBytes = null;
+    try {
+      rawBytes = await readFileBytesFast(fsPath);
+    } catch (e) {
+      return { unlocked: false, error: `读取原文件失败：${e?.message || String(e)}` };
+    }
+    if (!(rawBytes instanceof Uint8Array) || rawBytes.length === 0) {
+      return { unlocked: false, error: '读取原文件数据为空，已中止写入保护原文件' };
+    }
+    if (origSize > 0 && rawBytes.length !== origSize) {
+      return { unlocked: false, error: '读取字节数与文件大小不一致，已中止写入保护原文件' };
+    }
+
+    const norm = fsPath.replace(/\//g, '\\');
+    const sep = norm.lastIndexOf('\\');
+    const dir = sep >= 0 ? norm.slice(0, sep) : '';
+    const baseName = sep >= 0 ? norm.slice(sep + 1) : norm;
+    const bakName = `${baseName}.foomini_ro_${Date.now().toString(36)}.bak`;
+    const bakPath = dir ? `${dir}\\${bakName}` : bakName;
+
+    const ren = await global.fb.file.rename(fsPath, bakName).catch((e) => ({ success: false, error: e?.message }));
+    if (!ren || ren.success === false) {
+      return { unlocked: false, reason: 'rename-failed', error: ren?.error || '文件可能正在被其他程序占用或无目录修改权限' };
+    }
+
+    const rollback = async () => {
+      await global.fb.file.delete(fsPath, { moveToTrash: false }).catch(() => {});
+      await global.fb.file.rename(bakPath, baseName).catch(() => {});
+    };
+
+    try {
+      const wr = await writeFileBytesFast(fsPath, rawBytes, { atomic: false }).catch((e) => ({ success: false, error: e?.message }));
+      if (!wr || wr.success === false) {
+        await rollback();
+        return { unlocked: false, error: wr?.error || '创建可写副本失败，已自动恢复原文件' };
+      }
+      if (global.fb.file.getInfo) {
+        const chk = await global.fb.file.getInfo(fsPath).catch(() => null);
+        if (chk && chk.success !== false && typeof chk.size === 'number' && chk.size !== rawBytes.length) {
+          await rollback();
+          return { unlocked: false, error: '可写副本大小校验不一致，已自动恢复原文件' };
+        }
+      }
+    } catch (e) {
+      await rollback();
+      return { unlocked: false, error: `创建可写副本异常（已恢复原文件）：${e?.message || String(e)}` };
+    }
+
+    // Delete old Read-Only backup (SHFileOperationW moveToTrash deletes RO files cleanly on Windows!)
+    const del = await global.fb.file.delete(bakPath, { moveToTrash: true }).catch(() => null);
+    if (!del || del.success === false) {
+      await global.fb.file.delete(bakPath, { moveToTrash: false }).catch(() => {});
+    }
+    return { unlocked: true };
+  }
+
+  async function writeBytesReplacingReadOnlyIfNeeded(fsPath, nextBytes) {
+    let wr = await writeFileBytesFast(fsPath, nextBytes, { atomic: true }).catch((e) => ({ success: false, error: e?.message }));
+    if (wr && wr.success !== false) return wr;
+
+    // Fallback when target file is Read-Only (atomic replace fails with Access Denied on Windows NTFS):
+    // rename RO target -> write new writable bytes directly -> verify -> delete RO backup.
+    if (!global.fb?.file?.rename || !global.fb?.file?.delete) return wr;
+    const norm = fsPath.replace(/\//g, '\\');
+    const sep = norm.lastIndexOf('\\');
+    const dir = sep >= 0 ? norm.slice(0, sep) : '';
+    const baseName = sep >= 0 ? norm.slice(sep + 1) : norm;
+    const bakName = `${baseName}.foomini_ro_${Date.now().toString(36)}.bak`;
+    const bakPath = dir ? `${dir}\\${bakName}` : bakName;
+
+    const ren = await global.fb.file.rename(fsPath, bakName).catch(() => null);
+    if (!ren || ren.success === false) return wr;
+
+    const wr2 = await writeFileBytesFast(fsPath, nextBytes, { atomic: false }).catch((e) => ({ success: false, error: e?.message }));
+    let sizeOk = !!(wr2 && wr2.success !== false);
+    if (sizeOk && global.fb.file.getInfo) {
+      const chk = await global.fb.file.getInfo(fsPath).catch(() => null);
+      if (chk && chk.success !== false && typeof chk.size === 'number' && chk.size !== nextBytes.length) {
+        sizeOk = false;
+      }
+    }
+    if (!sizeOk) {
+      await global.fb.file.delete(fsPath, { moveToTrash: false }).catch(() => {});
+      await global.fb.file.rename(bakPath, baseName).catch(() => {});
+      return wr2 || wr;
+    }
+
+    const del = await global.fb.file.delete(bakPath, { moveToTrash: true }).catch(() => null);
+    if (!del || del.success === false) {
+      await global.fb.file.delete(bakPath, { moveToTrash: false }).catch(() => {});
+    }
+    return { success: true, unlockedReadOnly: true };
+  }
+
+  async function resumePlaybackAfterUnlock(resumeAfter) {
+    if (!resumeAfter || resumeAfter.playingPlaylistIdx < 0 || resumeAfter.playingTrackIdx < 0 || !global.fb?.playlist?.playTrack) return;
+    await global.fb.playlist.playTrack(resumeAfter.playingPlaylistIdx, resumeAfter.playingTrackIdx).catch(() => {});
+    if (resumeAfter.position > 0.5 && global.fb?.player?.seek) {
+      setTimeout(() => {
+        global.fb.player.seek(resumeAfter.position).catch(() => {});
+        if (resumeAfter.state === 'paused' && global.fb?.player?.pause) {
+          setTimeout(() => global.fb.player.pause().catch(() => {}), 80);
+        }
+      }, 180);
+    } else if (resumeAfter.state === 'paused' && global.fb?.player?.pause) {
+      setTimeout(() => global.fb.player.pause().catch(() => {}), 160);
+    }
+  }
+
   async function writeWavId3v2Tags(track, tagPatch, existingTagMap, playlistIdx) {
     if ((!global.fb?.file?.read && !global.fb?.file?.readBinary)
       || (!global.fb?.file?.write && !global.fb?.file?.writeBinary)) {
@@ -1001,7 +1144,7 @@
     try {
       const rawBytes = await readFileBytesFast(fsPath);
       const nextBytes = rewriteWavBytesWithId3v2(rawBytes, merged);
-      let wr = await writeFileBytesFast(fsPath, nextBytes, { atomic: true }).catch((e) => ({ success: false, error: e?.message }));
+      let wr = await writeBytesReplacingReadOnlyIfNeeded(fsPath, nextBytes);
 
       // If write failed while this exact WAV is actively playing (Windows file lock),
       // briefly release foobar2000's handle, commit atomically, then seamlessly resume at the same position!
@@ -1017,35 +1160,17 @@
         resumeAfter = { ...snap };
         await global.fb.player.stop().catch(() => {});
         await new Promise((r) => setTimeout(r, 220));
-        wr = await writeFileBytesFast(fsPath, nextBytes, { atomic: true }).catch((e) => ({ success: false, error: e?.message }));
+        wr = await writeBytesReplacingReadOnlyIfNeeded(fsPath, nextBytes);
       }
 
       if (!wr || wr.success === false) {
-        if (resumeAfter && resumeAfter.playingPlaylistIdx >= 0 && resumeAfter.playingTrackIdx >= 0 && global.fb?.playlist?.playTrack) {
-          await global.fb.playlist.playTrack(resumeAfter.playingPlaylistIdx, resumeAfter.playingTrackIdx).catch(() => {});
-          if (resumeAfter.position > 0.5 && global.fb?.player?.seek) {
-            setTimeout(() => global.fb.player.seek(resumeAfter.position).catch(() => {}), 180);
-          }
-        }
-        const errText = wr?.error || '文件可能正在播放中被占用或无写入权限';
+        await resumePlaybackAfterUnlock(resumeAfter);
+        const errText = humanizeWriteError(wr?.error);
         return { success: false, error: `WAV ID3v2 写入失败：${errText}` };
       }
 
       await reloadTracksInfoInFb2k([track], playlistIdx);
-
-      if (resumeAfter && resumeAfter.playingPlaylistIdx >= 0 && resumeAfter.playingTrackIdx >= 0 && global.fb?.playlist?.playTrack) {
-        await global.fb.playlist.playTrack(resumeAfter.playingPlaylistIdx, resumeAfter.playingTrackIdx).catch(() => {});
-        if (resumeAfter.position > 0.5 && global.fb?.player?.seek) {
-          setTimeout(() => {
-            global.fb.player.seek(resumeAfter.position).catch(() => {});
-            if (resumeAfter.state === 'paused' && global.fb?.player?.pause) {
-              setTimeout(() => global.fb.player.pause().catch(() => {}), 80);
-            }
-          }, 180);
-        } else if (resumeAfter.state === 'paused' && global.fb?.player?.pause) {
-          setTimeout(() => global.fb.player.pause().catch(() => {}), 160);
-        }
-      }
+      await resumePlaybackAfterUnlock(resumeAfter);
       return { success: true, method: 'wav-id3v2' };
     } catch (e) {
       return { success: false, error: `WAV ID3v2 写入失败：${e?.message || String(e)}` };
@@ -1210,7 +1335,7 @@
       if (cueRes.success) return cueRes;
     }
 
-    // Helpful actionable diagnosis for SACD (.dff / .iso) or locked files
+    // Helpful actionable diagnosis for SACD (.dff / .iso)
     if (isSacdPath(track.path)) {
       return {
         success: false,
@@ -1218,7 +1343,45 @@
       };
     }
 
-    return res;
+    // Fallback 3: Generic local audio file (FLAC / MP3 / M4A / APE / TAK / WV / DSF / etc.)
+    // Most common real-world cause of `status: "error"` is Windows Read-Only attribute (0x01) or active playback lock!
+    if (isArchiveOrStreamPath(track.path)) {
+      return { success: false, error: '该文件位于压缩包或网络流中，不支持直接写入标签，请先解压为本地文件' };
+    }
+
+    const resolved = await resolveExistingFsPath(track);
+    if (resolved.path && !resolved.error) {
+      const snap = hostApi?.getPlaybackSnapshot?.();
+      const needStop = !!(snap?.track?.path
+        && (snap.state === 'playing' || snap.state === 'paused')
+        && isSameTrackPath(snap.track.path, track.path)
+        && global.fb?.player?.stop);
+      let resumeAfter = null;
+      if (needStop) {
+        resumeAfter = { ...snap };
+        await global.fb.player.stop().catch(() => {});
+        await new Promise((r) => setTimeout(r, 220));
+      }
+
+      const unlockRes = await unlockReadOnlyFileInPlace(resolved.path);
+      if (unlockRes.unlocked) {
+        await new Promise((r) => setTimeout(r, 80));
+        const retry = await writeSingleWithAsyncCheck(track.path, cleanTags, subOpts);
+        await resumePlaybackAfterUnlock(resumeAfter);
+        if (retry.success) {
+          return { success: true, method: 'ro-unlocked' };
+        }
+        return { success: false, error: humanizeWriteError(retry.error || res.error) };
+      }
+
+      await resumePlaybackAfterUnlock(resumeAfter);
+      if (unlockRes.reason === 'too-large') {
+        return { success: false, error: unlockRes.error };
+      }
+      return { success: false, error: humanizeWriteError(res.error || unlockRes.error) };
+    }
+
+    return { success: false, error: humanizeWriteError(res.error) };
   }
 
   async function smartWriteBatchTracks(tracks, tagPatchPerTrack, origMetaList, playlistIdx) {
@@ -1235,37 +1398,77 @@
       fbTrackIndices.push(i);
     });
 
-    if (!fbItems.length) return { successCount: 0, failCount: 0, wavFixed: 0, errors: [] };
+    if (!fbItems.length) return { successCount: 0, failCount: 0, wavFixed: 0, roFixed: 0, errors: [] };
+
+    // Listen for async metadata:writeComplete outcomes so Read-Only FLAC/MP3 batch failures are caught too!
+    const asyncFailedIdxSet = new Map(); // itemIdx -> ev
+    const asyncSettledSet = new Set();
+    let off = null;
+    let lastEventAt = Date.now();
+    const normItemPaths = fbItems.map((it) => String(it.path || '').replace(/\|subsong:\d+$/, '').toLowerCase());
+    if (typeof global.fb?.on === 'function') {
+      off = global.fb.on('metadata:writeComplete', (ev) => {
+        if (!ev) return;
+        const evPath = String(ev.path || '').replace(/\|subsong:\d+$/, '').toLowerCase();
+        if (!evPath) return;
+        const hitIdx = normItemPaths.findIndex((np) => np === evPath || evPath.endsWith(np) || np.endsWith(evPath));
+        if (hitIdx >= 0) {
+          lastEventAt = Date.now();
+          asyncSettledSet.add(hitIdx);
+          if (ev.success === false) asyncFailedIdxSet.set(hitIdx, ev);
+        }
+      });
+    }
 
     const res = await global.fb.metadata.writeBatch(fbItems).catch((e) => ({ success: false, error: e?.message }));
 
-    // Identify failed entries (especially WAV non-ASCII or CUE) and run transparent fallbacks!
+    // If host uses async dispatch (dispatched/async), wait briefly for writeComplete events to arrive
     const errList = Array.isArray(res?.errors) ? res.errors : [];
+    const dispatchedCount = fbItems.length - errList.length;
+    if (off && dispatchedCount > 0 && (res?.dispatched || res?.async || /writeComplete/i.test(String(res?.message || '')))) {
+      const startWait = Date.now();
+      while (asyncSettledSet.size < dispatchedCount && Date.now() - startWait < 6000) {
+        if (asyncSettledSet.size > 0 && Date.now() - lastEventAt > 900) break;
+        await new Promise((r) => setTimeout(r, 80));
+      }
+    }
+    if (off) { try { off(); } catch {} }
+
     let okCount = typeof res?.successCount === 'number' ? res.successCount : (res?.success !== false ? fbItems.length : 0);
     let failCount = typeof res?.failCount === 'number' ? res.failCount : (res?.success === false ? fbItems.length : 0);
     let wavFixed = 0;
+    let roFixed = 0;
     const remainingErrors = [];
 
-    // If whole batch failed without per-item errors (e.g. every file was a WAV)
-    const retryQueue = [];
+    // Combine sync errors + async writeComplete failures without duplicates
+    const retryMap = new Map(); // itemIdx -> errObj
     if (errList.length) {
       for (const eObj of errList) {
         const idx = typeof eObj.index === 'number'
           ? eObj.index
           : fbItems.findIndex((it) => it.path === eObj.path);
-        if (idx >= 0) retryQueue.push({ itemIdx: idx, errObj: eObj });
-        else remainingErrors.push(eObj?.error || '未知错误');
+        if (idx >= 0) retryMap.set(idx, eObj);
+        else remainingErrors.push(humanizeWriteError(eObj?.error));
       }
     } else if (res && res.success === false) {
-      fbItems.forEach((_, idx) => retryQueue.push({ itemIdx: idx, errObj: res }));
+      fbItems.forEach((_, idx) => retryMap.set(idx, res));
       okCount = 0;
       failCount = fbItems.length;
     }
 
-    for (const { itemIdx, errObj } of retryQueue) {
+    for (const [idx, ev] of asyncFailedIdxSet.entries()) {
+      if (!retryMap.has(idx)) {
+        retryMap.set(idx, { error: ev.error || ev.status || ev.code || 'error', code: ev.code });
+        okCount = Math.max(0, okCount - 1);
+        failCount++;
+      }
+    }
+
+    for (const [itemIdx, errObj] of retryMap.entries()) {
       const origIdx = fbTrackIndices[itemIdx];
       const tr = tracks[origIdx];
       const cleanTags = fbItems[itemIdx].tags;
+      const subOpts = (tr.subsong && Number(tr.subsong) > 0) ? { cueIndex: Number(tr.subsong) } : undefined;
       let recovered = false;
 
       if (isWavPath(tr.path) && (isWavNonAsciiError(errObj) || /NOT_SUPPORTED/i.test(String(errObj?.code || '')))) {
@@ -1292,14 +1495,422 @@
         } else {
           remainingErrors.push(`${tr.title || tr.path}: ${cRes.error}`);
         }
+      } else if (!isSacdPath(tr.path) && !isArchiveOrStreamPath(tr.path)) {
+        const resolved = await resolveExistingFsPath(tr);
+        if (resolved.path && !resolved.error) {
+          const uRes = await unlockReadOnlyFileInPlace(resolved.path);
+          if (uRes.unlocked) {
+            await new Promise((r) => setTimeout(r, 60));
+            const r2 = await writeSingleWithAsyncCheck(tr.path, cleanTags, subOpts);
+            if (r2.success) {
+              recovered = true;
+              roFixed++;
+              okCount++;
+              failCount = Math.max(0, failCount - 1);
+            } else {
+              remainingErrors.push(`${tr.title || tr.path}: ${humanizeWriteError(r2.error)}`);
+            }
+          } else {
+            remainingErrors.push(`${tr.title || tr.path}: ${humanizeWriteError(uRes.error || errObj?.error)}`);
+          }
+        }
       }
 
       if (!recovered && !remainingErrors.length) {
-        remainingErrors.push(errObj?.error || '写入失败');
+        remainingErrors.push(humanizeWriteError(errObj?.error));
       }
     }
 
-    return { successCount: okCount, failCount, wavFixed, errors: remainingErrors };
+    return { successCount: okCount, failCount, wavFixed, roFixed, errors: remainingErrors };
+  }
+
+  // ==================== 2.5 Precision Filename -> Title / Artist Extractor & Auto-Tagger ====================
+  const MEDIA_EXT_STRIP_RX = /\.(flac|wav|wave|mp3|m4a|aac|ogg|oga|opus|ape|wv|tak|tta|dsf|dff|iso|alac|aif|aiff|wma|mpc|mp\+|mka|spx|shn|ofr|ofs|cue|mp4|mkv|webm|mov|avi|m4v|ts|m2ts|wmv|mpg|mpeg)$/i;
+  const VIDEO_AUTO_SKIP_RX = /\.(mp4|mkv|webm|mov|avi|m4v|ts|m2ts|flv|wmv|mpg|mpeg)$/i;
+
+  const TECH_BRACKET_RX = /^(?:flac|wav|mp3|aac|ogg|opus|ape|tak|wv|dsd\d*|sacd|hi-?res|eac|web|cd\d*|disc\s*\d*|lossless|uncompressed|hq|sq|无损|高解析|24\s*bit|16\s*bit|\d{2,3}(?:\.\d)?\s*khz|\d{2,3}k(?:bps)?|c\d{2,3}|\d{4}|\d{6}|[a-z]{2,6}-\d{3,6}(?:~\d+)?|bonus|limited|deluxe|remaster(?:ed)?|retail|rip|v0|v2|320k?)(?:[\s._\-/+~a-z0-9]*)?$/i;
+
+  const VERSION_SUFFIX_RX = /^(?:instrumental|off\s*vocal|inst\.?|karaoke|minus\s*one|backing\s*track|live(?:\b.*)?|acoustic(?:\b.*)?|piano(?:\s+ver\.?|\s+version)?|orchestral(?:\s+ver\.?|\s+version)?|ballad(?:\s+ver\.?|\s+version)?|remix(?:\b.*)?|remaster(?:ed)?(?:\b.*)?|radio\s*edit|single\s*edit|album\s*ver\.?|tv\s*size|short\s*ver\.?|full\s*ver\.?|game\s*size|movie\s*ver\.?|demo(?:\b.*)?|bonus\s*track|alternate\s*ver(?:sion)?\.?|ver\.?\s*[\d.a-z]+|伴奏|纯音乐|混音|现场版|铃声版|缩减版)$/i;
+
+  const GENERIC_FILENAME_RX = /^(?:cd\s*image|disc\s*image|image|audio\s*track\s*\d*|track\s*\d*|disc\s*\d*|cd\s*\d*|untitled\s*\d*|recording\s*\d*|voice\s*\d*|new\s*track\s*\d*|音轨\s*\d*|曲目\s*\d*|未知曲目)$/i;
+
+  const HYPHEN_PREFIX_BLACKLIST = new Set([
+    're', 'co', 'un', 'pre', 'non', 'ex', 'sub', 'anti', 'self', 'one', 'two', 'all', 'mid',
+    'out', 'off', 'up', 'in', 'de', 'no', 'so', 'hi', 'lo', 'bi', 'tri', 'neo', 'pro', 'semi',
+    'super', 'over', 'under', 'half', 'full', 'multi', 'cross', 'after', 'inter', 'auto', 'cyber',
+    'meta', 'muv', 'nier', 'star', 'x', 'a', 'b', 'c', 'd', 'e', 'cd', 'disc', 'vol', 'ep', 'op',
+    'ed', 'ost', 'part', 'track', 'side', 'act', 'no', 'k', 'g', 't', 'v', 's',
+  ]);
+
+  const VARIOUS_ARTIST_RX = /^(?:various\s*artists?|v\.?a\.?|群星|合辑|unknown(?:\s*artist)?|未知艺术家)$/i;
+
+  function normCmpStr(s) {
+    return String(s || '')
+      .normalize('NFKC')
+      .toLowerCase()
+      .replace(/[\s\-–—－_.,·・'"`~!@#$%^&*()+=[\]{}|\\/:;<>?《》「」『』【】（）]/g, '');
+  }
+
+  function hasCjk(s) {
+    return /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(String(s || ''));
+  }
+
+  function isTechBracketContent(inner) {
+    const s = String(inner || '').trim();
+    if (!s) return true;
+    if (TECH_BRACKET_RX.test(s)) return true;
+    if (/\b(?:24bit|16bit|96\.?0?khz|48\.?0?khz|44\.1khz|192khz|flac|wav|dsd\d*|cd-flac|hi-res|eac|mp3|320k)\b/i.test(s)) return true;
+    return false;
+  }
+
+  function cleanExtractedField(s) {
+    let t = String(s || '').replace(/\s+/g, ' ').replace(/^[\s\-–—－_·]+/, '').trim();
+    // Preserve balanced trailing dash for Japanese/Western subtitles like "-Ballad Version-" or "-Theme From ...-"
+    if (/[^\s]-[^\s].*-$/.test(t) || /\s-[^\s].*-$/.test(t)) {
+      return t.replace(/[\s_·]+$/, '').trim();
+    }
+    return t.replace(/[\s\-–—－_·]+$/, '').trim();
+  }
+
+  function cleanArtistField(s) {
+    let a = String(s || '').replace(/\s+_\s+/g, ' / ').replace(/\s+/g, ' ').trim();
+    a = a.replace(/^[\s\-–—－_·]+|[\s\-–—－_·]+$/g, '').trim();
+    return a;
+  }
+
+  function parseTitleArtistFromFilename(rawPath, hints = {}) {
+    const out = { title: '', artist: '', trackNumber: '', confidence: 'none' };
+    if (!rawPath) return out;
+
+    let clean = String(rawPath).replace(/\|subsong:\d+$/i, '').trim();
+    // Handle unpack://archive|innerfile -> take innerfile as filename
+    if (clean.includes('|')) {
+      clean = clean.split('|').pop() || clean;
+    }
+    clean = clean.replace(/^file:\/\//i, '').replace(/\//g, '\\');
+    const parts = clean.split('\\').filter(Boolean);
+    const fileWithExt = parts[parts.length - 1] || '';
+    const parentDir = parts.length >= 2 ? parts[parts.length - 2] : '';
+    const grandParentDir = parts.length >= 3 ? parts[parts.length - 3] : '';
+
+    // Strip extension & weird leading ". " artifact (e.g. ". Track.tak")
+    let stem = fileWithExt.replace(MEDIA_EXT_STRIP_RX, '').replace(/^\.+\s+/, '').trim();
+    if (!stem) return out;
+
+    // 1. Reject meaningless / pure numeric ID / disc-image names
+    if (/^\d{5,}$/.test(stem) || /^[0-9a-f]{12,}$/i.test(stem)) return out;
+    if (GENERIC_FILENAME_RX.test(stem)) return out;
+    if (/\b(?:original\s+sound\s*track|soundtrack|ost)\s*(?:disc|cd)?\s*\d+\s*$/i.test(stem)) return out;
+
+    // 2. Strip leading/trailing technical & catalog brackets (preserving musical subtitles!)
+    for (let guard = 0; guard < 4; guard++) {
+      const mLead = stem.match(/^(?:\[([^\]]+)\]|【([^】]+)】|\(([^)]+)\)|\{([^}]+)\})\s*(.+)$/);
+      if (mLead) {
+        const inner = mLead[1] || mLead[2] || mLead[3] || mLead[4] || '';
+        if (isTechBracketContent(inner)) {
+          stem = mLead[5].trim();
+          continue;
+        }
+      }
+      const mTrail = stem.match(/^(.+?)\s*(?:\[([^\]]+)\]|【([^】]+)】|\{([^}]+)\})$/);
+      if (mTrail) {
+        const inner = mTrail[2] || mTrail[3] || mTrail[4] || '';
+        if (isTechBracketContent(inner)) {
+          stem = mTrail[1].trim();
+          continue;
+        }
+      }
+      break;
+    }
+
+    // 3. Extract & strip leading track / disc.track number carefully
+    let work = stem;
+    let trackNo = '';
+
+    // 3a. Disc.Track e.g. "1.01 - The Genesis", "CD1-02. Title", "Disc 1 - 03 Title"
+    let m = work.match(/^(?:(?:cd|disc|d)\s*\d+\s*[-._\s]\s*)?(\d{1,2})\.(\d{2})\s*(?:[-–—－._、]+\s*|\s+)(.+)$/i);
+    if (m && m[3].trim()) {
+      trackNo = String(parseInt(m[2], 10));
+      work = m[3].trim();
+    } else {
+      // 3b. Track with explicit separator: "01. Title", "001.Artist - Title", "05 - Title", "1 - Title", "[01] Title", "01_Title"
+      m = work.match(/^(?:\[|\()?(\d{1,3})(?:\]|\))?\s*(?:\.\s*|\s+[-–—－]\s+|[-–—－]\s+|、\s*|_\s*)(.+)$/);
+      if (m && m[2].trim()) {
+        const num = parseInt(m[1], 10);
+        const hasZero = m[1].startsWith('0');
+        // Avoid stripping years/large numbers unless zero-padded or small track number (<= 199)
+        if (num > 0 && (num <= 199 || hasZero)) {
+          trackNo = String(num);
+          work = m[2].trim();
+        }
+      } else {
+        // 3c. Track + space only: "01 Black Bird", "02 雪のエルフィンリート" (strictly 2 digits or leading zero; never "7月の翼" or "2020 ...")
+        m = work.match(/^(0?\d{2})\s+(.+)$/);
+        if (m && m[2].trim() && !/^(?:年|月|日|%|px|khz|hz|bit|kbps)/i.test(m[2].trim())) {
+          const num = parseInt(m[1], 10);
+          if (num > 0 && num <= 199) {
+            trackNo = String(num);
+            work = m[2].trim();
+          }
+        } else {
+          // 3d. Album-prefix + "_NN_" e.g. "Artist Collection Vol.1 [2014 Remaster_01_Track Title"
+          m = work.match(/^.+?_(\d{2})_([^\s_].+)$/);
+          if (m && m[2].trim()) {
+            const num = parseInt(m[1], 10);
+            if (num > 0 && num <= 99) {
+              trackNo = String(num);
+              work = m[2].trim();
+            }
+          }
+        }
+      }
+    }
+
+    // Re-check generic after stripping track number (e.g. "01 - Track 01")
+    if (!work || GENERIC_FILENAME_RX.test(work)) return out;
+
+    // 4. Normalize snake_case filenames (only when underscores are used instead of spaces!)
+    if (work.includes('_') && !work.includes(' ')) {
+      work = work.replace(/_+/g, ' ').trim();
+    }
+
+    out.trackNumber = trackNo;
+
+    // Helper: check if candidate matches known artist/folder hints
+    const knownArtists = [hints.existingArtist, hints.albumArtist, parentDir, grandParentDir]
+      .filter((x) => x && !VARIOUS_ARTIST_RX.test(x))
+      .map(normCmpStr)
+      .filter((x) => x.length >= 2);
+    const knownTitleNorm = normCmpStr(hints.existingTitle);
+    const matchesKnownArtist = (cand) => {
+      const nc = normCmpStr(cand);
+      if (nc.length < 2) return false;
+      return knownArtists.some((ka) => ka === nc);
+    };
+
+    // 5. Split Artist & Title
+    let artist = '';
+    let title = '';
+
+    // Rule 5.1: Chinese guillemets "Artist《Title》" or "《Title》 - Artist"
+    const mGui = work.match(/^(.+?)\s*《([^》]+)》\s*(.*)$/);
+    if (mGui) {
+      const pre = cleanArtistField(mGui[1]);
+      const inner = mGui[2].trim();
+      const post = mGui[3].trim();
+      if (pre && !GENERIC_FILENAME_RX.test(pre)) {
+        artist = pre;
+        title = post ? `${inner} ${post}`.trim() : inner;
+        out.confidence = 'high';
+      }
+    }
+    if (!title) {
+      const mGuiRev = work.match(/^《([^》]+)》\s*[-–—－]\s*(.+)$/);
+      if (mGuiRev) {
+        title = mGuiRev[1].trim();
+        artist = cleanArtistField(mGuiRev[2]);
+        out.confidence = 'high';
+      }
+    }
+
+    // Rule 5.2: Standard spaced dash separator (" - ", " – ", " — ", " － ")
+    if (!title) {
+      const sepMatch = work.match(/\s+[-–—－]\s+/);
+      if (sepMatch && sepMatch.index > 0) {
+        const left = work.slice(0, sepMatch.index).trim();
+        const right = work.slice(sepMatch.index + sepMatch[0].length).trim();
+
+        // Guard: do NOT split "Song - Instrumental" / "Song - Live" / "Song - Ver.2" as Artist - Title!
+        if (left && right && !VERSION_SUFFIX_RX.test(right) && !/^\d{1,3}$/.test(left)) {
+          const leftIsArtist = matchesKnownArtist(left);
+          const rightIsArtist = matchesKnownArtist(right);
+          const leftIsTitle = knownTitleNorm.length >= 2 && normCmpStr(left) === knownTitleNorm;
+
+          if ((rightIsArtist && !leftIsArtist) || (leftIsTitle && !rightIsArtist)) {
+            title = cleanExtractedField(left);
+            artist = cleanArtistField(right);
+          } else {
+            artist = cleanArtistField(left);
+            title = cleanExtractedField(right);
+          }
+          out.confidence = 'high';
+        }
+      }
+    }
+
+    // Rule 5.3: Tight hyphen "Artist-Title" (NO spaces) — ONLY with strict high-precision guards!
+    if (!title) {
+      // Ignore "-Ballad Version-" / "-Theme From ...-" suffix patterns!
+      const mTight = work.match(/^([^-\s][^-\r\n]{0,38})-([^\s-].+)$/);
+      if (mTight) {
+        const left = mTight[1].trim();
+        const right = mTight[2].trim();
+        const rightEndsDash = right.endsWith('-');
+        const leftLow = left.toLowerCase();
+        const rightIsVer = VERSION_SUFFIX_RX.test(right.replace(/-$/, '').trim());
+
+        if (!rightEndsDash && !rightIsVer && left.length >= 2 && right.length >= 1) {
+          const confirmedByFolderOrTag = matchesKnownArtist(left);
+          const cjkArtistSplit = !HYPHEN_PREFIX_BLACKLIST.has(leftLow)
+            && /^[\u3400-\u9fff\u3040-\u30ff]{2,6}$/.test(left)
+            && !/^\d+$/.test(right);
+          const latinToCjkSplit = !HYPHEN_PREFIX_BLACKLIST.has(leftLow)
+            && /^[A-Za-z][A-Za-z0-9 .&']{2,24}$/.test(left)
+            && hasCjk(right)
+            && !left.includes(' ');
+
+          if (confirmedByFolderOrTag || cjkArtistSplit || latinToCjkSplit) {
+            artist = cleanArtistField(left);
+            title = cleanExtractedField(right);
+            out.confidence = confirmedByFolderOrTag ? 'high' : 'medium';
+          }
+        }
+      }
+    }
+
+    // Rule 5.4: Leading "[Artist] Title" (non-technical bracket)
+    if (!title) {
+      const mBrk = work.match(/^(?:\[([^\]]+)\]|【([^】]+)】)\s+(.+)$/);
+      if (mBrk) {
+        const candArtist = (mBrk[1] || mBrk[2] || '').trim();
+        const candTitle = mBrk[3].trim();
+        if (candArtist && candTitle && !isTechBracketContent(candArtist) && candArtist.length <= 42) {
+          artist = cleanArtistField(candArtist);
+          title = cleanExtractedField(candTitle);
+          out.confidence = 'medium';
+        }
+      }
+    }
+
+    // Rule 5.5: Plain Title (no artist delimiter in filename)
+    if (!title) {
+      title = cleanExtractedField(work);
+      out.confidence = title ? 'medium' : 'none';
+    }
+
+    // 6. Conservative Artist fallback when filename itself had no artist
+    if (!artist) {
+      if (hints.albumArtist && !VARIOUS_ARTIST_RX.test(hints.albumArtist)) {
+        artist = cleanArtistField(hints.albumArtist);
+      } else if (parentDir && hints.existingAlbum) {
+        // Only infer from parent folder if it strictly follows "Artist - Album" AND right half matches track's album!
+        const pm = parentDir.match(/^(.+?)\s+[-–—－]\s+(.+)$/);
+        if (pm) {
+          const pLeft = cleanArtistField(pm[1]);
+          const pRightNorm = normCmpStr(pm[2]);
+          const albNorm = normCmpStr(hints.existingAlbum);
+          if (pLeft && !VARIOUS_ARTIST_RX.test(pLeft) && pRightNorm.length >= 2 && albNorm.length >= 2
+            && (pRightNorm === albNorm || pRightNorm.includes(albNorm) || albNorm.includes(pRightNorm))) {
+            artist = pLeft;
+          }
+        }
+      }
+    }
+
+    if (artist && VARIOUS_ARTIST_RX.test(artist)) artist = '';
+    if (title && GENERIC_FILENAME_RX.test(title)) title = '';
+
+    out.title = title;
+    out.artist = artist;
+    return out;
+  }
+
+  const autoTaggedSessionKeys = new Set();
+
+  async function autoFillMissingTagsFromFilename(track, playlistIdx = null) {
+    if (!track || !track.path) return { updated: false };
+    const rawPath = String(track.path);
+    const cleanNoSub = rawPath.replace(/\|subsong:\d+$/i, '');
+    if (VIDEO_AUTO_SKIP_RX.test(cleanNoSub)) return { updated: false };
+
+    const trackKey = getTrackKey(track) || rawPath.toLowerCase();
+
+    // 1. Inspect ACTUAL embedded tags via fb.metadata.read (do NOT rely solely on track.title because
+    // foobar2000 falls back to filename when TITLE tag is missing!)
+    let tagMap = null;
+    let rawTitle = '';
+    let rawArtist = '';
+    let rawAlbum = String(track.album || '').trim();
+    let rawAlbumArtist = String(track.albumArtist || '').trim();
+
+    if (isHost() && global.fb?.metadata?.read) {
+      const subOpts = (track.subsong && Number(track.subsong) > 0) ? { cueIndex: Number(track.subsong) } : undefined;
+      const mr = await global.fb.metadata.read(rawPath, subOpts).catch(() => null);
+      if (mr && mr.success !== false && mr.tags) {
+        tagMap = normalizeTagMap(mr.tags);
+        rawTitle = (tagMap.get('TITLE')?.value || '').trim();
+        rawArtist = (tagMap.get('ARTIST')?.value || '').trim();
+        rawAlbum = (tagMap.get('ALBUM')?.value || rawAlbum).trim();
+        rawAlbumArtist = (tagMap.get('ALBUM ARTIST')?.value || rawAlbumArtist).trim();
+      } else {
+        rawTitle = String(track.title || '').trim();
+        rawArtist = String(track.artist || '').trim();
+      }
+    } else {
+      rawTitle = String(track.title || '').trim();
+      rawArtist = String(track.artist || '').trim();
+    }
+
+    // Always sync authoritative embedded TITLE/ARTIST onto track in case trackChanged carried stale filename fallback
+    let syncedFromMeta = false;
+    if (rawTitle && track.title !== rawTitle) { track.title = rawTitle; syncedFromMeta = true; }
+    if (rawArtist && track.artist !== rawArtist) { track.artist = rawArtist; syncedFromMeta = true; }
+
+    const needTitle = !rawTitle;
+    const needArtist = !rawArtist;
+    if (!needTitle && !needArtist) return { updated: syncedFromMeta };
+
+    const parsed = parseTitleArtistFromFilename(rawPath, {
+      existingTitle: rawTitle,
+      existingArtist: rawArtist,
+      existingAlbum: rawAlbum,
+      albumArtist: rawAlbumArtist,
+    });
+
+    const patch = {};
+    if (needTitle && parsed.title) patch.TITLE = parsed.title;
+    if (needArtist && parsed.artist) patch.ARTIST = parsed.artist;
+    if (!Object.keys(patch).length) return { updated: syncedFromMeta };
+
+    // Immediately enrich in-memory track snapshot BEFORE lyric search runs (0ms latency for auto-lyrics!)
+    if (patch.TITLE) track.title = patch.TITLE;
+    if (patch.ARTIST) track.artist = patch.ARTIST;
+
+    // Decide whether to persist tags to disk (skip archives, streams, CUE subsongs, SACD ISO/DFF, or already attempted)
+    const canWriteDisk = isHost()
+      && !!global.fb?.metadata?.write
+      && !autoTaggedSessionKeys.has(trackKey)
+      && !isArchiveOrStreamPath(rawPath)
+      && !isCuePath(rawPath)
+      && !isSacdPath(rawPath)
+      && !(track.subsong && Number(track.subsong) > 0);
+
+    let writePromise = null;
+    if (canWriteDisk) {
+      autoTaggedSessionKeys.add(trackKey);
+      writePromise = (async () => {
+        const res = await smartWriteSingleTrack(
+          track,
+          patch,
+          tagMap || fallbackTagsFromTrack(track),
+          playlistIdx
+        ).catch((e) => ({ success: false, error: e?.message }));
+
+        if (res && res.success) {
+          const parts = [];
+          if (patch.TITLE) parts.push(`标题「${patch.TITLE}」`);
+          if (patch.ARTIST) parts.push(`艺术家「${patch.ARTIST}」`);
+          const extra = res.method === 'ro-unlocked' ? '（已自动解除只读）'
+            : res.method === 'wav-id3v2' ? '（WAV ID3v2）' : '';
+          hostApi?.toast(`已从文件名自动补全标签：${parts.join(' · ')}${extra}`, 3200);
+          setTimeout(() => hostApi?.refreshAfterWrite?.(), 350);
+          return { written: true, method: res.method, patch };
+        }
+        return { written: false, error: res?.error, patch };
+      })();
+    }
+
+    return { updated: true, patch, parsed, writePromise };
   }
 
   // ==================== 3. Single-Track Manual Tag Editor ====================
@@ -1501,7 +2112,8 @@
         }
         applyLocalSnapshot();
         const suffix = res.method === 'wav-id3v2' ? '（WAV 已用 ID3v2 UTF-16 无损写入）'
-          : res.method === 'cue-text' ? '（已写入 CUE 文件）' : '';
+          : res.method === 'cue-text' ? '（已写入 CUE 文件）'
+          : res.method === 'ro-unlocked' ? '（已自动解除文件只读属性）' : '';
         hostApi.toast(`已保存标签（更新 ${writeKeys.length} 项${toRemove.length ? `，清除 ${toRemove.length} 项` : ''}）${suffix}`);
         hostApi.closeModal('modal-tag-editor');
         setTimeout(() => hostApi.refreshAfterWrite?.(), 350);
@@ -1712,10 +2324,13 @@
           hostApi.toast(`批量写入失败：${res.errors[0] || '请检查文件写入权限'}`, 4200);
           return;
         }
-        const wavNote = res.wavFixed > 0 ? `（含 ${res.wavFixed} 首 WAV ID3v2 Unicode 写入）` : '';
+        const notes = [];
+        if (res.wavFixed > 0) notes.push(`含 ${res.wavFixed} 首 WAV ID3v2 写入`);
+        if (res.roFixed > 0) notes.push(`自动解除 ${res.roFixed} 个只读文件`);
+        const extraNote = notes.length ? `（${notes.join('，')}）` : '';
         hostApi.toast(res.failCount > 0
-          ? `批量写入完成：成功 ${res.successCount} 首，失败 ${res.failCount} 首${wavNote}`
-          : `已批量更新 ${res.successCount} 首曲目的标签${wavNote}`);
+          ? `批量写入完成：成功 ${res.successCount} 首，失败 ${res.failCount} 首${extraNote}`
+          : `已批量更新 ${res.successCount} 首曲目的标签${extraNote}`);
         setTimeout(() => hostApi.refreshAfterWrite?.(), 400);
       } finally {
         if (btn) { btn.disabled = false; btn.textContent = '应用批量标签修改'; }
@@ -2000,5 +2615,7 @@
     formatGainDb,
     formatPeak,
     rewriteWavBytesWithId3v2,
+    parseTitleArtistFromFilename,
+    autoFillMissingTagsFromFilename,
   };
 })(window);

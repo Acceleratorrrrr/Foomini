@@ -2956,6 +2956,173 @@
     await addPathsToPlaylistWithFeedback(paths, false);
   }
 
+  const PLAYABLE_MEDIA_EXT_RX = /\.(flac|wav|wave|mp3|m4a|aac|ogg|oga|opus|ape|wv|tak|tta|dsf|dff|iso|alac|aif|aiff|wma|mpc|mp\+|mka|spx|shn|ofr|ofs|cue|m3u|m3u8|fpl|mp4|mkv|webm|mov|avi|m4v|ts|m2ts|flv|wmv|mpg|mpeg)$/i;
+
+  function joinNativePath(baseDir, child) {
+    const c = String(child || '').trim();
+    if (!c) return '';
+    if (/^[a-zA-Z]:[\\/]|^\\\\/.test(c)) return c;
+    const b = String(baseDir || '').replace(/[\\/]+$/, '');
+    return b ? `${b}\\${c.replace(/^[\\/]+/, '')}` : c;
+  }
+
+  async function collectPlayableFilesInFolder(rootDir) {
+    if (!fb.file?.list) return { ok: false, files: [], error: '当前宿主不支持目录遍历 API' };
+    const cleanRoot = String(rootDir || '').replace(/^file:\/\//i, '').replace(/[\\/]+$/, '');
+    if (!cleanRoot) return { ok: false, files: [], error: '目录路径无效' };
+
+    const foundSet = new Set();
+    const visitedDirs = new Set();
+    const queue = [cleanRoot];
+    const MAX_DIRS = 600;
+
+    const pushCandidateFile = (baseDir, entry) => {
+      const raw = typeof entry === 'string' ? entry : (entry?.path || entry?.name || '');
+      const full = joinNativePath(baseDir, raw);
+      if (full && PLAYABLE_MEDIA_EXT_RX.test(full)) {
+        foundSet.add(full);
+      }
+    };
+
+    const pushCandidateDir = (baseDir, entry) => {
+      const raw = typeof entry === 'string' ? entry : (entry?.path || entry?.name || '');
+      const full = joinNativePath(baseDir, raw);
+      if (!full) return;
+      const key = full.replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
+      if (!visitedDirs.has(key) && visitedDirs.size + queue.length < MAX_DIRS) {
+        queue.push(full);
+      }
+    };
+
+    // Pass 1: try recursive list on rootDir first (fast single C++ recursive_directory_iterator call)
+    const rootKey = cleanRoot.replace(/\//g, '\\').toLowerCase();
+    visitedDirs.add(rootKey);
+    const firstRes = await fb.file.list(cleanRoot, { recursive: true }).catch(() => null);
+    if (!firstRes || firstRes.success === false) {
+      return { ok: false, files: [], error: firstRes?.error || '读取目录失败' };
+    }
+
+    const returnedDirs = [];
+    let sawNestedPath = false;
+    const checkNested = (p) => {
+      const norm = String(p || '').replace(/\//g, '\\').toLowerCase();
+      if (norm.startsWith(rootKey + '\\')) {
+        const rel = norm.slice(rootKey.length + 1);
+        if (rel.includes('\\')) sawNestedPath = true;
+      }
+    };
+
+    const ingestListing = (curDir, res, collectDirs) => {
+      if (Array.isArray(res?.items) && res.items.length) {
+        for (const it of res.items) {
+          if (it && typeof it === 'object') {
+            if (it.isDirectory === true || it.type === 'directory') {
+              if (collectDirs) returnedDirs.push([curDir, it]);
+            } else {
+              const full = joinNativePath(curDir, it.path || it.name || '');
+              checkNested(full);
+              pushCandidateFile(curDir, it);
+            }
+          } else if (typeof it === 'string') {
+            const full = joinNativePath(curDir, it);
+            checkNested(full);
+            pushCandidateFile(curDir, it);
+          }
+        }
+      }
+      if (Array.isArray(res?.entries) && res.entries.length) {
+        for (const it of res.entries) {
+          if (it && typeof it === 'object') {
+            if (it.isDirectory === true || it.type === 'directory') {
+              if (collectDirs) returnedDirs.push([curDir, it]);
+            } else {
+              const full = joinNativePath(curDir, it.path || it.name || '');
+              checkNested(full);
+              pushCandidateFile(curDir, it);
+            }
+          } else if (typeof it === 'string') {
+            const full = joinNativePath(curDir, it);
+            checkNested(full);
+            pushCandidateFile(curDir, it);
+          }
+        }
+      }
+      if (Array.isArray(res?.files) && res.files.length) {
+        for (const f of res.files) {
+          const full = joinNativePath(curDir, typeof f === 'string' ? f : (f?.path || f?.name || ''));
+          checkNested(full);
+          pushCandidateFile(curDir, f);
+        }
+      }
+      if (collectDirs && Array.isArray(res?.directories)) {
+        for (const d of res.directories) returnedDirs.push([curDir, d]);
+      }
+    };
+
+    ingestListing(cleanRoot, firstRes, true);
+    queue.shift(); // remove cleanRoot
+
+    // Fallback BFS: if recursive:true returned subdirectories without descending into them, walk them manually!
+    if (returnedDirs.length && !sawNestedPath) {
+      for (const [base, d] of returnedDirs) pushCandidateDir(base, d);
+      while (queue.length && visitedDirs.size < MAX_DIRS) {
+        const cur = queue.shift();
+        const key = cur.replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
+        if (visitedDirs.has(key)) continue;
+        visitedDirs.add(key);
+        const r = await fb.file.list(cur).catch(() => null);
+        if (!r || r.success === false) continue;
+        const subDirs = [];
+        if (Array.isArray(r.items)) {
+          for (const it of r.items) {
+            if (it?.isDirectory === true || it?.type === 'directory') subDirs.push(it);
+            else pushCandidateFile(cur, it);
+          }
+        }
+        if (Array.isArray(r.entries)) {
+          for (const it of r.entries) {
+            if (it?.isDirectory === true || it?.type === 'directory') subDirs.push(it);
+            else pushCandidateFile(cur, it);
+          }
+        }
+        if (Array.isArray(r.files)) {
+          for (const f of r.files) pushCandidateFile(cur, f);
+        }
+        if (Array.isArray(r.directories)) {
+          for (const d of r.directories) subDirs.push(d);
+        }
+        for (const sd of subDirs) pushCandidateDir(cur, sd);
+      }
+    }
+
+    let files = Array.from(foundSet);
+
+    // Smart CUE deduplication: if a folder contains a .cue sheet referencing a sibling disc image,
+    // skip the duplicate raw image file so tracks aren't added twice!
+    const cueFiles = files.filter((f) => /\.cue$/i.test(f));
+    if (cueFiles.length && fb.file?.read) {
+      const skipImages = new Set();
+      for (const cuePath of cueFiles) {
+        const dir = cuePath.replace(/[\\/][^\\/]+$/, '');
+        const rd = await fb.file.read(cuePath).catch(() => null);
+        if (rd && rd.success !== false && typeof rd.content === 'string') {
+          const rx = /^\s*FILE\s+"([^"]+)"/gim;
+          let m;
+          while ((m = rx.exec(rd.content)) !== null) {
+            const target = joinNativePath(dir, m[1]).replace(/\//g, '\\').toLowerCase();
+            skipImages.add(target);
+          }
+        }
+      }
+      if (skipImages.size) {
+        files = files.filter((f) => !skipImages.has(f.replace(/\//g, '\\').toLowerCase()));
+      }
+    }
+
+    files.sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+    return { ok: true, files };
+  }
+
   async function addFolderToActivePlaylist() {
     if (!state.hostAvailable) {
       toast('请在 foobar2000 中点击「+ 目录」添加文件夹');
@@ -2973,7 +3140,21 @@
     // Official foo_ui_webview2 v2.3.0 returns `folderPath` (also keep legacy fallbacks)
     const dir = res.folderPath || res.path || res.folder || '';
     if (!dir) return;
-    await addPathsToPlaylistWithFeedback([dir], true);
+
+    toast('正在扫描文件夹内的音视频文件…');
+    const scan = await collectPlayableFilesInFolder(dir);
+    if (!scan.ok) {
+      toast(`扫描目录失败：${scan.error || '请检查目录权限'}`);
+      return;
+    }
+    if (!scan.files.length) {
+      toast('所选目录内未找到受支持的音频或视频文件');
+      return;
+    }
+
+    // Never pass raw directory paths to playlist.addPaths/addPathsAsync (foo_ui_webview2 treats raw
+    // directory strings as a single unplayable track entry!) — pass the expanded file paths instead.
+    await addPathsToPlaylistWithFeedback(scan.files, true);
   }
 
   // --- 6. Library Explorer ---
@@ -3384,6 +3565,18 @@
       } else {
         updateVolumeSliderFill();
       }
+    }
+
+    if (track && !quickVideo && window.TagTools?.autoFillMissingTagsFromFilename) {
+      try {
+        const autoRes = await window.TagTools.autoFillMissingTagsFromFilename(track, state.playingPlaylistIdx);
+        if (autoRes?.updated && state.track === track) {
+          updateCoverWidgets();
+          updateTrackInfoWidgets();
+          renderPlaylistTracks();
+          pushDesktopLyricsState();
+        }
+      } catch {}
     }
 
     refreshLyricsForCurrentTrack(false);

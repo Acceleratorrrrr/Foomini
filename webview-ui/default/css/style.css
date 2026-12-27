@@ -417,35 +417,29 @@ html[data-theme="light"] .lyric-line.active.has-words .lrc-w.w-done::after {
 .bsp-splitter::after {
   content: "";
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.16);
   opacity: 0;
+  pointer-events: none;
   transition: opacity 0.16s ease, background 0.16s ease, transform 0.16s ease;
 }
 
-.bsp-split.dir-row > .bsp-splitter::before {
-  content: "";
-  position: absolute;
-  inset: -4px;
+html[data-theme="light"] .bsp-splitter::after {
+  background: rgba(15, 23, 42, 0.2);
 }
 
-.bsp-splitter::after { width: 3px; height: 34px; }
-.bsp-split.dir-col > .bsp-splitter::before {
-  content: "";
-  position: absolute;
-  inset: -4px;
+.bsp-split.dir-row > .bsp-splitter::after {
+  width: 3px;
+  height: 34px;
 }
 
-.bsp-splitter::after { height: 3px; width: 34px; }
+.bsp-split.dir-col > .bsp-splitter::after {
+  width: 34px;
+  height: 3px;
+}
 
 .bsp-splitter:hover::after,
 .bsp-splitter.active::after,
-body.edit-mode .bsp-splitter::before {
-  content: "";
-  position: absolute;
-  inset: -4px;
-}
-
-.bsp-splitter::after {
+body.edit-mode .bsp-splitter::after {
   opacity: 1;
 }
 

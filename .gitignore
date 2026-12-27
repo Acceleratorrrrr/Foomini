@@ -1,0 +1,27 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+desktop.ini
+*.lnk
+.vscode/
+.idea/
+
+# Archives & Local Release Builds
+*.zip
+*.rar
+*.7z
+
+# foobar2000 Local User Data & Caches
+profile/playlists-v2.0/
+profile/library-v2.0/
+profile/metadb.sqlite*
+profile/config.sqlite*
+profile/thumbcache.db
+profile/js_smooth_cache/
+profile/foo_ui_webview2/
+profile/crash reports/
+profile/lyrics/
+profile/foo_youtube/cache/
+profile/eslyric-data/.rec
+*.log
+running

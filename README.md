@@ -4,7 +4,7 @@
 
 **面向 foobar2000 x64 的现代毛玻璃 WebView2 音频界面**
 
-[![Version](https://img.shields.io/badge/version-v2.0.0-4f88f0?style=flat-square)](../../releases)
+[![Version](https://img.shields.io/badge/version-v2.0.1-4f88f0?style=flat-square)](../../releases)
 [![License](https://img.shields.io/badge/license-MIT-2ea043?style=flat-square)](./LICENSE)
 [![foobar2000](https://img.shields.io/badge/foobar2000-v2.0+%20x64-6e7681?style=flat-square)](https://www.foobar2000.org/)
 [![WebView2](https://img.shields.io/badge/UI-foo__ui__webview2%20v2.3.0-8b5cf6?style=flat-square)](#安装与使用)
@@ -42,7 +42,7 @@
 - **Sony Hi-Res Audio 小金标**：自动解析采样率与位深，PCM ≥ 96 kHz / 24-bit 或 DSD 音源自动在封面舞台点亮黑金双色 Hi-Res 认证徽标。
 - **单曲红心、手动改标 & 批量曲目处理**：
   - 专辑封面与播放列表跨组件联动红心收藏，支持一键「♥ 仅看红心」。
-  - 单曲右键菜单内置手动标签编辑器（标准标签 / ReplayGain / 自定义字段）；**内置纯 JS WAV ID3v2.3 UTF-16LE 无损写入引擎**，彻底解决 WAV 写入中文/日文标签失败与播放占用锁问题，100% 保留原有 PCM 音频与内嵌 `APIC` 封面。
+  - 单曲右键菜单内置手动标签编辑器（标准标签 / ReplayGain / 自定义字段）；**支持无标题/艺术家曲目自动按文件名提取并写入标签**（搜词前即时补全，大幅提升歌词命中率）；内置纯 JS WAV ID3v2.3 UTF-16LE 无损写入引擎及只读文件自动解锁，100% 保留原有 PCM 音频与内嵌 `APIC` 封面。
   - 支持批量模式：全选 / 一键选同专辑 / 批量改标签 / 整张专辑 ReplayGain 扫描与相对 `±dB` 微调 / 安全批量删除。
 - **一级快捷设置菜单**：点击顶栏「设置」即可实时管理 **输出设备与缓冲**、**SACD / DSD 处理器**、**DSP 效果链与预设**，并随时可进入 foobar2000 原生详细设置。
 - **触控 / 手机串流适配模式**：一键放大交互热区、单击即播、长按呼出右键菜单、平滑下滑歌单选择。
@@ -52,13 +52,13 @@
 ## 安装与使用
 
 ### 方式一：绿色便携整合包（开箱即用，推荐）
-1. 前往本仓库 [Releases](../../releases) 下载 **`Foomini-Portable-v2.0.0.zip`**。
+1. 前往本仓库 [Releases](../../releases) 下载 **`Foomini-Portable-v2.0.1.zip`**。
 2. 解压到任意全英文/常规本地目录（例如 `D:\Foomini\`）。
 3. 双击运行 **`foobar2000.exe`** 即可直接使用（已默认启用 WebView2 界面并完成隐私脱敏清理）。
 
 ### 方式二：安装到你已有的 foobar2000 x64
 1. 确保已安装 **foobar2000 v2.0+ (x64)** 与 **`foo_ui_webview2 v2.3.0+`** 组件（可选搭配 `foo_uie_eslyric`、`foo_input_sacd`、`foo_dsd_processor`、`foo_out_asio+dsd`、`foo_out_wasapis`）。
-2. 从 [Releases](../../releases) 下载轻量皮肤包 **`Foomini-UI-v2.0.0.zip`**（或直接克隆本仓库）。
+2. 从 [Releases](../../releases) 下载轻量皮肤包 **`Foomini-UI-v2.0.1.zip`**（或直接克隆本仓库）。
 3. 将 `webview-ui/default/` 完整复制到你的 foobar2000 配置目录 `profile/webview-ui/default/`。
 4. 在 foobar2000 `参数选项 → 显示 → 用户界面模块` 中切换为 **WebView2** 并重启即可。
 
