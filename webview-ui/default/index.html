@@ -18,7 +18,7 @@
   <!-- Custom Frameless Glass Titlebar -->
   <header id="titlebar">
     <div class="tb-left">
-      <div class="brand-pill" id="brand-badge" title="Foomini v2.0.1 · foobar2000 WebView2">
+      <div class="brand-pill" id="brand-badge" title="Foomini v2.0.2 · foobar2000 WebView2">
         <span class="brand-dot"></span>
         <span class="brand-name">Foomini</span>
       </div>
@@ -49,8 +49,18 @@
         <svg viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-4 0v4M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8l-1.6-1.6a2 2 0 0 0-2.8 2.8l5.1 5.1A6 6 0 0 0 11 22h2a6 6 0 0 0 6-6v-5a2 2 0 0 0-1-1.73"/></svg>
         <span id="touch-mode-label">触控</span>
       </button>
+      <button class="tb-chip" id="btn-immersive" title="进入沉浸模式（单画面封面 + 歌词 + 播控；与 F11 真全屏独立开关）">
+        <svg viewBox="0 0 24 24"><circle cx="9" cy="12" r="4.5"/><path d="M16 8h5M16 12h4M16 16h5"/></svg>
+        <span>沉浸</span>
+      </button>
+      <button class="tb-icon" id="btn-mini-float" title="开关桌面迷你浮窗（悬停展开播控与音量，支持拖拽移位/缩放与透明度调节）">
+        <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><rect x="11" y="11" width="7" height="5" rx="1.2"/></svg>
+      </button>
       <button class="tb-icon" id="btn-desktop-lyrics" title="开关现代 WebView2 桌面歌词（支持逐字进度与鼠标穿透）">
         <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 10h10M9 14h6"/></svg>
+      </button>
+      <button class="tb-icon" id="btn-fullscreen" title="开关真全屏模式 (F11 进入 / Esc 退出，独立于沉浸模式)">
+        <svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
       </button>
       <button class="tb-icon" id="btn-backdrop" title="切换明暗主题（自动随封面 / 深色 / 浅色）">
         <svg viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/></svg>
@@ -86,6 +96,121 @@
       </div>
     </div>
   </main>
+
+  <!-- Immersive Single-Component Mode Overlay (Independent of F11 True Fullscreen) -->
+  <section id="immersive-stage" class="immersive-stage hidden" aria-label="沉浸模式">
+    <div class="imm-top-hud" id="imm-top-hud">
+      <div class="imm-hud-left">
+        <span class="imm-brand-dot"></span>
+        <span class="imm-hud-status" id="imm-hud-status">沉浸模式</span>
+      </div>
+      <div class="imm-hud-actions">
+        <button class="mini-btn" id="imm-btn-prefs" title="打开设置菜单（输出 / SACD / DSP / 浮窗）">设置</button>
+        <button class="mini-btn" id="imm-btn-appearance" title="外观材质、透明度与背景频谱设置">外观</button>
+        <button class="mini-btn accent-btn" id="imm-btn-search" title="ESLyric 多源搜词">搜词</button>
+        <span class="lrc-offset-group" id="imm-offset-group" title="歌词延迟微调（0.1s 步进，点击数值归零）">
+          <button class="mini-btn" id="imm-delay-minus" title="歌词提前 0.1s (-0.1s)">-0.1s</button>
+          <button class="mini-btn btn-lrc-delay-reset" id="imm-delay-reset" title="当前歌词延迟偏移（点击归零）">0.0s</button>
+          <button class="mini-btn" id="imm-delay-plus" title="歌词延后 0.1s (+0.1s)">+0.1s</button>
+        </span>
+        <button class="mini-btn" id="imm-font-down" title="缩小歌词字号">A-</button>
+        <button class="mini-btn" id="imm-font-up" title="放大歌词字号">A+</button>
+        <button class="mini-btn" id="imm-btn-fullscreen" title="独立开关真全屏 (F11 / Esc)">全屏</button>
+        <button class="pill-btn primary" id="imm-btn-exit" title="退出沉浸模式（不强制退出真全屏）">退出沉浸</button>
+        <div class="tb-sep"></div>
+        <button class="win-btn" id="imm-win-min" title="最小化">
+          <svg viewBox="0 0 12 12"><path d="M2 6h8"/></svg>
+        </button>
+        <button class="win-btn" id="imm-win-max" title="最大化 / 还原">
+          <svg viewBox="0 0 12 12"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1.2"/></svg>
+        </button>
+        <button class="win-btn close" id="imm-win-close" title="关闭">
+          <svg viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="imm-main">
+      <div class="imm-left">
+        <div class="imm-cover-stage" id="imm-cover-stage">
+          <canvas id="imm-vinyl-spectrum" class="cover-vinyl-spectrum" aria-hidden="true"></canvas>
+          <div id="imm-cover-box" class="cover-art-box imm-cover-box" title="点击切换方形 / 圆形黑胶样式">
+            <div class="cover-placeholder">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3">
+                <circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/>
+                <path d="M12 5a7 7 0 0 1 7 7"/>
+              </svg>
+            </div>
+          </div>
+          <div id="imm-hires-badge" class="cover-hires-badge hidden" title="Sony Hi-Res Audio 高解析度音频认证"></div>
+          <button id="imm-heart-btn" class="cover-heart-btn" title="添加红心收藏" aria-label="单曲红心"></button>
+        </div>
+      </div>
+
+      <div class="imm-right">
+        <div class="imm-meta-head">
+          <div class="imm-title-row">
+            <h1 id="imm-track-title" class="imm-track-title">等待播放</h1>
+            <span id="imm-spec-badge" class="imm-spec-badge hidden"></span>
+          </div>
+          <div id="imm-track-artist" class="imm-track-artist">选择一首歌曲开始聆听</div>
+        </div>
+        <div id="imm-lyrics-stage" class="imm-lyrics-stage"></div>
+      </div>
+    </div>
+
+    <!-- Bottom-Center Frameless Auto-Hide Transport Dock -->
+    <div id="imm-bottom-dock" class="imm-bottom-dock">
+      <div class="imm-transport">
+        <div class="imm-ctrl-row">
+          <button class="imm-ctrl-btn" id="imm-btn-order" title="切换播放顺序">→</button>
+          <button class="imm-ctrl-btn" id="imm-btn-prev" title="上一首">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+          </button>
+          <button class="imm-ctrl-btn play-main" id="imm-btn-play" title="播放 / 暂停">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+          </button>
+          <button class="imm-ctrl-btn" id="imm-btn-next" title="下一首">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+          </button>
+          <div class="imm-vol-wrap">
+            <button class="imm-ctrl-btn" id="imm-btn-mute" title="静音 / 取消静音">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+            </button>
+            <input type="range" id="imm-vol-slider" class="vol-slider imm-vol-slider" min="0" max="100" step="1" value="100" />
+          </div>
+        </div>
+        <div class="imm-seek-row">
+          <span id="imm-t-cur" class="imm-time">0:00</span>
+          <div id="imm-seek-wrap" class="imm-seek-wrap" title="点击或拖动跳转进度">
+            <div class="imm-seek-track">
+              <div id="imm-seek-fill" class="imm-seek-fill"></div>
+              <div id="imm-seek-thumb" class="imm-seek-thumb"></div>
+            </div>
+          </div>
+          <span id="imm-t-tot" class="imm-time">0:00</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right-Edge Auto-Hide Playlist Drawer -->
+    <aside id="imm-playlist-drawer" class="imm-playlist-drawer" aria-label="播放列表">
+      <div class="imm-pl-drawer-shell">
+        <div class="imm-pl-drawer-head">
+          <span class="imm-pl-drawer-title">播放列表</span>
+          <button class="mini-btn" id="imm-pl-pin-btn" title="固定 / 自动隐藏右侧播放列表">固定</button>
+        </div>
+        <div id="imm-playlist-body" class="widget-body imm-pl-drawer-body"></div>
+      </div>
+    </aside>
+
+    <div class="imm-corner-tools" aria-label="沉浸模式快捷开关">
+      <button class="imm-micro-btn active" id="imm-btn-trans" title="显示 / 隐藏双语翻译">译</button>
+      <button class="imm-micro-btn" id="imm-btn-vinyl" title="切换方形 / 圆形黑胶旋转封面">圆</button>
+      <button class="imm-micro-btn" id="imm-btn-desktop-lrc" title="开关桌面歌词">词</button>
+      <button class="imm-micro-btn" id="imm-btn-mini-float" title="开关桌面迷你浮窗">浮</button>
+    </div>
+  </section>
 
   <!-- Widget Catalog Modal -->
   <div id="modal-widgets" class="modal-backdrop hidden">
@@ -175,6 +300,10 @@
           <label class="ctrl-row">
             <span>卡片透明度 <em id="val-alpha">32%</em></span>
             <input type="range" id="rng-alpha" min="10" max="72" step="1" value="32" />
+          </label>
+          <label class="ctrl-row">
+            <span>迷你浮窗不透明度 <em id="val-float-opacity">88%</em></span>
+            <input type="range" id="rng-float-opacity" min="10" max="100" step="1" value="88" />
           </label>
           <label class="ctrl-row">
             <span>背景封面模糊度 <em id="val-bg-blur">42px</em></span>
@@ -513,9 +642,13 @@
             <span class="sh-nav-icon">🎛️</span>
             <span class="sh-nav-text"><strong>DSP 管理</strong><small>预设 · 效果链编排</small></span>
           </button>
+          <button class="sh-nav-btn" data-sh-tab="float">
+            <span class="sh-nav-icon">🪟</span>
+            <span class="sh-nav-text"><strong>浮窗与显示</strong><small>透明度 · 沉浸 · 全屏</small></span>
+          </button>
           <button class="sh-nav-btn" data-sh-tab="about">
             <span class="sh-nav-icon">ℹ️</span>
-            <span class="sh-nav-text"><strong>关于</strong><small>Foomini v2.0.1 · 署名</small></span>
+            <span class="sh-nav-text"><strong>关于</strong><small>Foomini v2.0.2 · 署名</small></span>
           </button>
           <div class="sh-nav-spacer"></div>
           <button class="sh-nav-btn detailed" id="btn-sh-detailed-nav">
@@ -653,6 +786,47 @@
             </div>
           </section>
 
+          <!-- Floating Mini-Player & Immersive Display Pane -->
+          <section id="sh-pane-float" class="sh-pane hidden">
+            <div class="sh-card">
+              <div class="te-sec-head" style="margin-bottom:8px;">
+                <div>
+                  <div class="section-label" style="margin-bottom:2px;">桌面迷你浮窗</div>
+                  <div id="sh-float-status" class="sh-sub-note">常态展示封面、歌名与实时频谱，鼠标悬停展开进度条、音量与播控按钮</div>
+                </div>
+                <button class="pill-btn primary" id="btn-sh-float-toggle">开启浮窗</button>
+              </div>
+              <label class="ctrl-row" style="margin-top:8px;">
+                <span>浮窗不透明度 <em id="sh-float-opacity-val">88%</em></span>
+                <input type="range" id="sh-float-opacity" min="10" max="100" step="1" value="88" />
+              </label>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:8px;">
+                <span class="sh-sub-note">提示：按住浮窗任意空白/封面拖拽位置，拖动四边或四角自由调整大小。</span>
+                <button class="mini-btn" id="btn-sh-float-reset">重置位置与大小</button>
+              </div>
+            </div>
+
+            <div class="sh-card">
+              <div class="section-label">沉浸模式与真全屏（可独立开关）</div>
+              <div class="sh-display-actions">
+                <div class="sh-display-row">
+                  <div>
+                    <strong>沉浸模式</strong>
+                    <div id="sh-imm-status" class="sh-sub-note">单画面大封面 + 居中双语歌词 + 极简播控（不自动全屏，按 F11 可独立切换真全屏）</div>
+                  </div>
+                  <button class="pill-btn primary" id="btn-sh-immersive-toggle">进入沉浸模式</button>
+                </div>
+                <div class="sh-display-row">
+                  <div>
+                    <strong>真全屏模式 (F11 / Esc)</strong>
+                    <div id="sh-fs-status" class="sh-sub-note">按 F11 独立切换真全屏，按 Esc 退出真全屏，与沉浸模式互不绑定</div>
+                  </div>
+                  <button class="pill-btn" id="btn-sh-fullscreen-toggle">开启真全屏</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
           <!-- About Foomini Pane -->
           <section id="sh-pane-about" class="sh-pane hidden">
             <div class="sh-card sh-about-hero">
@@ -661,7 +835,7 @@
                 <div>
                   <div class="sh-about-title-row">
                     <h4>Foomini</h4>
-                    <span class="tech-badge hires">v2.0.1 正式版</span>
+                    <span class="tech-badge hires">v2.0.2 正式版</span>
                     <span class="tech-badge">MIT License</span>
                   </div>
                   <p class="sh-sub-note">面向 foobar2000 x64 的现代毛玻璃 WebView2 音频界面 · 自适应 BSP 平铺布局</p>
@@ -693,12 +867,13 @@
               <div class="section-label">核心特性</div>
               <div class="sh-about-features">
                 <span>BSP 自适应无重叠平铺</span>
+                <span>沉浸模式 &amp; 迷你悬浮窗播放器</span>
                 <span>深/浅色毛玻璃与封面动态取色</span>
                 <span>ESLyric 多源逐字歌词 &amp; 桌面穿透词</span>
                 <span>内嵌视频播放器与全屏同步</span>
                 <span>Sony Hi-Res 小金标认证标识</span>
                 <span>WAV UTF-16 无损改标与批量增益</span>
-                <span>单曲红心收藏 &amp; 触控串流适配</span>
+                <span>所有单曲库 &amp; 红心筛选对齐播放</span>
                 <span>输出 / SACD / DSP 快捷管理</span>
               </div>
             </div>
@@ -713,7 +888,7 @@
         </div>
       </div>
       <div class="te-footer">
-        <span class="te-empty-hint" style="margin:0;">Foomini v2.0.1 一级设置菜单 · 修改后实时同步至 foobar2000</span>
+        <span class="te-empty-hint" style="margin:0;">Foomini v2.0.2 一级设置菜单 · 修改后实时同步至 foobar2000</span>
         <div class="te-footer-right">
           <button class="pill-btn primary" data-close="modal-settings-hub">完成</button>
         </div>

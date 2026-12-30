@@ -20,6 +20,7 @@
     playbackState: 'stopped',
     position: 0,
     duration: 0,
+    lyricOffsetSec: 0,
     track: null,
     lyrics: { status: 'idle', lines: [], synced: false, hasWords: false, source: '' },
     accent: [120, 168, 255],
@@ -242,7 +243,7 @@
     }
 
     let idx = -1;
-    const curT = state.position + 0.12;
+    const curT = state.position - (state.lyricOffsetSec || 0) + 0.12;
     for (let i = 0; i < l.lines.length; i++) {
       if (l.lines[i].time <= curT) idx = i;
       else break;
@@ -296,7 +297,7 @@
     const words = state.activeWords;
     const spans = state.activeWordSpans;
     if (!words.length || words.length !== spans.length) return;
-    const t = state.position + 0.04;
+    const t = state.position - (state.lyricOffsetSec || 0) + 0.04;
     for (let i = 0; i < words.length; i++) {
       const w = words[i];
       const el = spans[i];
@@ -330,6 +331,7 @@
     if (typeof payload.duration === 'number') state.duration = payload.duration;
     if ('track' in payload) state.track = payload.track;
     if (payload.lyrics) state.lyrics = payload.lyrics;
+    if (typeof payload.lyricOffsetSec === 'number') state.lyricOffsetSec = payload.lyricOffsetSec;
     if (Array.isArray(payload.accent)) applyAccent(payload.accent);
     updateHeaderControls();
     renderActiveLine(true);
@@ -449,11 +451,54 @@
       }
     } catch {}
 
-    // Ensure transparent frameless overlay
+    // Ensure transparent frameless overlay stays pinned above all windows (even across Win+D & focus switches)
     try {
       await fb.ui.setBackgroundTransparency({ transparent: true });
+      await fb.ui.setPopupBehavior?.({
+        keepVisibleOnShowDesktop: true,
+        allowMinimize: false,
+        showInTaskbar: false,
+        showInAltTab: false,
+      }).catch(() => {});
       await fb.ui.setAlwaysOnTop(true);
     } catch {}
+
+    let topmostGuardUntil = 0;
+    let lastRaiseAt = 0;
+    async function ensureTopmost(forceRaise = false) {
+      if (!state.hostAvailable || !fb.ui?.setAlwaysOnTop) return;
+      const now = Date.now();
+      if (now < topmostGuardUntil) return;
+      try {
+        const cur = await fb.ui.isAlwaysOnTop?.().catch(() => null);
+        const isTop = !!(cur?.enabled || cur?.isAlwaysOnTop);
+        if (!isTop) {
+          topmostGuardUntil = Date.now() + 450;
+          await fb.ui.setAlwaysOnTop(true).catch(() => {});
+          lastRaiseAt = Date.now();
+        } else if (forceRaise && now - lastRaiseAt >= 1200) {
+          // Re-promote HWND_TOPMOST Z-order above taskbar/main/other topmost windows without stealing focus
+          topmostGuardUntil = Date.now() + 600;
+          lastRaiseAt = now;
+          await fb.ui.setAlwaysOnTop(false).catch(() => {});
+          await fb.ui.setAlwaysOnTop(true).catch(() => {});
+        }
+      } catch {}
+    }
+
+    fb.on('window:alwaysOnTopChanged', (ev) => {
+      if (Date.now() < topmostGuardUntil) return;
+      if (ev && ev.enabled === false && ev.isAlwaysOnTop === false) {
+        ensureTopmost(false);
+      }
+    });
+    window.addEventListener('blur', () => setTimeout(() => ensureTopmost(true), 120));
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) ensureTopmost(true);
+    });
+    setInterval(() => {
+      if (!document.hidden) ensureTopmost(false);
+    }, 3500);
 
     // Read initial synced state pushed by main GlassCanvas window
     try {
@@ -472,6 +517,8 @@
         applySyncedPayload(msg.payload);
       } else if (msg.type === 'gc:setDesktopLock') {
         setLocked(!!msg.locked);
+      } else if (msg.type === 'gc:reassertTopmost') {
+        ensureTopmost(true);
       }
     });
 

@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Foomini 迷你浮窗</title>
+  <link rel="stylesheet" href="./css/mini-float.css" />
+</head>
+<body>
+  <div id="mf-shell" class="mf-shell" data-drag="true">
+    <div id="mf-frost-bg" class="mf-frost-bg" aria-hidden="true"></div>
+    <div id="mf-bg-tint" class="mf-bg-tint" aria-hidden="true"></div>
+    <div class="mf-frost-sheen" aria-hidden="true"></div>
+
+    <!-- Main Resting + Hover-Interactive Body -->
+    <div class="mf-body" data-drag="true">
+      <div class="mf-cover" id="mf-cover" data-drag="true" title="按住拖动浮窗位置；双击切回主窗口">
+        <div class="mf-cover-fallback">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4">
+            <circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/>
+            <path d="M12 5a7 7 0 0 1 7 7"/>
+          </svg>
+        </div>
+      </div>
+
+      <div class="mf-right">
+        <!-- Upper Pill: Title + Artist + Hover Window Actions -->
+        <div class="mf-pill mf-info-pill" data-drag="true">
+          <div class="mf-text-col" data-drag="true">
+            <div id="mf-title" class="mf-title" data-drag="true">等待播放</div>
+            <div id="mf-artist" class="mf-artist" data-drag="true">Foomini · foobar2000</div>
+          </div>
+          <div class="mf-win-actions">
+            <button class="mf-win-btn" id="mf-btn-main" title="切回主窗口">
+              <svg viewBox="0 0 16 16"><rect x="2.2" y="2.8" width="11.6" height="10.4" rx="2"/><path d="M2.2 6h11.6"/></svg>
+            </button>
+            <button class="mf-win-btn active" id="mf-btn-pin" title="取消 / 开启窗口置顶">
+              <svg viewBox="0 0 16 16"><path d="M8 11v3.5M6 7.2L4.8 8.6v1h6.4v-1L10 7.2V3.8h.8V2.5H5.2v1.3H6z"/></svg>
+            </button>
+            <button class="mf-win-btn close" id="mf-btn-close" title="关闭迷你浮窗">×</button>
+          </div>
+        </div>
+
+        <!-- Lower Pill: Resting Live Spectrum Waveform <-> Hover Playback Controls & Volume -->
+        <div class="mf-pill mf-mid-pill">
+          <!-- Resting Layer (matches compact time + live waveform bars + duration look) -->
+          <div class="mf-wave-layer" data-drag="true">
+            <span id="mf-t-cur" class="mf-time">00:00</span>
+            <div class="mf-spec-box" data-drag="true">
+              <canvas id="mf-spec-canvas"></canvas>
+            </div>
+            <span id="mf-t-tot" class="mf-time">00:00</span>
+          </div>
+
+          <!-- Hover Layer (Playback Controls + Volume Slider) -->
+          <div class="mf-ctrl-layer">
+            <div class="mf-ctrl-btns">
+              <button class="mf-btn" id="mf-order" title="切换播放顺序">→</button>
+              <button class="mf-btn" id="mf-prev" title="上一首">
+                <svg viewBox="0 0 16 16"><path d="M3.5 3.5v9M12.5 3.5L6.2 8l6.3 4.5z" fill="currentColor" stroke="none"/></svg>
+              </button>
+              <button class="mf-btn primary" id="mf-play" title="播放 / 暂停">
+                <svg viewBox="0 0 16 16"><path d="M5 3.2l8 4.8-8 4.8z" fill="currentColor" stroke="none"/></svg>
+              </button>
+              <button class="mf-btn" id="mf-next" title="下一首">
+                <svg viewBox="0 0 16 16"><path d="M12.5 3.5v9M3.5 3.5L9.8 8l-6.3 4.5z" fill="currentColor" stroke="none"/></svg>
+              </button>
+              <button class="mf-btn mf-heart" id="mf-heart" title="红心收藏">
+                <svg viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+              </button>
+            </div>
+            <div class="mf-vol-wrap">
+              <button class="mf-btn mf-mute" id="mf-mute" title="静音 / 取消静音">
+                <svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+              </button>
+              <input type="range" id="mf-vol" class="mf-vol-slider" min="0" max="100" step="1" value="100" title="调节音量" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Full-Width Progress Bar (Slim on rest, thicker interactive seekbar on hover) -->
+    <div id="mf-progress-wrap" class="mf-progress-wrap" title="点击或拖动跳转播放进度">
+      <div class="mf-progress-track">
+        <div id="mf-progress-fill" class="mf-progress-fill"></div>
+        <div id="mf-progress-thumb" class="mf-progress-thumb"></div>
+      </div>
+      <span id="mf-seek-tip" class="mf-seek-tip hidden">00:00</span>
+    </div>
+
+    <!-- 8-Direction Resize Hit Zones -->
+    <div class="mf-rz mf-rz-t" data-edge="top"></div>
+    <div class="mf-rz mf-rz-b" data-edge="bottom"></div>
+    <div class="mf-rz mf-rz-l" data-edge="left"></div>
+    <div class="mf-rz mf-rz-r" data-edge="right"></div>
+    <div class="mf-rz mf-rz-tl" data-edge="topLeft"></div>
+    <div class="mf-rz mf-rz-tr" data-edge="topRight"></div>
+    <div class="mf-rz mf-rz-bl" data-edge="bottomLeft"></div>
+    <div class="mf-rz mf-rz-br" data-edge="bottomRight"></div>
+  </div>
+
+  <script src="./vendor/bridge.global.js"></script>
+  <script src="./js/mini-float.js"></script>
+</body>
+</html>

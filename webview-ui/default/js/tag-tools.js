@@ -52,6 +52,11 @@
 
   const FavoritesStore = {
     getKey: getTrackKey,
+    reloadFromStorage() {
+      favMap.clear();
+      loadFavsLocal();
+      notifyFavChange();
+    },
     async init(hostAvailable) {
       loadFavsLocal();
       if (hostAvailable && global.fb?.config?.get) {

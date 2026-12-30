@@ -24,6 +24,7 @@
   ];
 
   const INSTRUMENTAL_STORAGE_KEY = 'glasscanvas.instrumental.v1';
+  const LYRIC_OFFSET_STORAGE_KEY = 'glasscanvas.lyricOffsets.v1';
   const AUDIO_EXT_RX = /\.(flac|mp3|wav|dsf|dff|m4a|aac|ape|tak|ogg|opus|wv|wma|alac|aif|aiff|mka|mp4|webm|cue|iso)$/i;
 
   let cachedProfilePath = null;
@@ -74,6 +75,81 @@
     else manualInstrumentalSet.delete(k);
     saveInstrumentalSet();
     return marked;
+  }
+
+  // ==================== Per-Track Saved Lyric Delay Offsets (0.1s step) ====================
+  function roundOffsetSec(sec) {
+    const n = Number(sec);
+    if (!Number.isFinite(n)) return 0;
+    const clamped = Math.max(-30, Math.min(30, n));
+    const rounded = Math.round(clamped * 10) / 10;
+    return Object.is(rounded, -0) ? 0 : rounded;
+  }
+
+  function loadSavedLyricOffsets() {
+    try {
+      const raw = localStorage.getItem(LYRIC_OFFSET_STORAGE_KEY);
+      const obj = raw ? JSON.parse(raw) : {};
+      return (obj && typeof obj === 'object' && !Array.isArray(obj)) ? obj : {};
+    } catch {
+      return {};
+    }
+  }
+
+  const savedLyricOffsetMap = loadSavedLyricOffsets();
+
+  function persistSavedLyricOffsets() {
+    try { localStorage.setItem(LYRIC_OFFSET_STORAGE_KEY, JSON.stringify(savedLyricOffsetMap)); } catch {}
+    if (global.fb?.config && global.fb.isAvailable?.()) {
+      global.fb.config.set(LYRIC_OFFSET_STORAGE_KEY, savedLyricOffsetMap).catch(() => {});
+    }
+  }
+
+  async function hydrateSavedLyricOffsets() {
+    if (!global.fb?.config?.get || !global.fb.isAvailable?.()) return;
+    try {
+      const cfg = await global.fb.config.get(LYRIC_OFFSET_STORAGE_KEY);
+      if (cfg?.found && cfg.value && typeof cfg.value === 'object' && !Array.isArray(cfg.value)) {
+        for (const [k, v] of Object.entries(cfg.value)) {
+          if (!(k in savedLyricOffsetMap)) {
+            const r = roundOffsetSec(v);
+            if (r !== 0) savedLyricOffsetMap[k] = r;
+          }
+        }
+        try { localStorage.setItem(LYRIC_OFFSET_STORAGE_KEY, JSON.stringify(savedLyricOffsetMap)); } catch {}
+      }
+    } catch {}
+  }
+
+  function getSavedLyricOffset(track) {
+    const k = getInstrumentalKey(track);
+    if (!k || !(k in savedLyricOffsetMap)) return null;
+    return roundOffsetSec(savedLyricOffsetMap[k]);
+  }
+
+  function setSavedLyricOffset(track, delaySec) {
+    const k = getInstrumentalKey(track);
+    if (!k) return 0;
+    const val = roundOffsetSec(delaySec);
+    if (val === 0) delete savedLyricOffsetMap[k];
+    else savedLyricOffsetMap[k] = val;
+    persistSavedLyricOffsets();
+    return val;
+  }
+
+  function extractLrcOffsetMs(rawText) {
+    const m = /^\s*\uFEFF?\[offset:\s*([+-]?\d+)\s*\]/im.exec(String(rawText || ''));
+    if (!m) return 0;
+    const ms = parseInt(m[1], 10);
+    return Number.isFinite(ms) ? ms : 0;
+  }
+
+  function applyOffsetTagToLrc(lrcText, delaySec) {
+    const cleaned = String(lrcText || '').replace(/^\uFEFF?\[offset:\s*[+-]?\d+\s*\]\r?\n?/gim, '');
+    // Standard LRC [offset:ms]: positive advances lyrics earlier, negative delays lyrics later
+    const offsetMs = Math.round(-roundOffsetSec(delaySec) * 1000);
+    if (offsetMs === 0) return cleaned;
+    return `[offset:${offsetMs}]\n${cleaned}`;
   }
 
   // ==================== Title / Filename Cleanup (Strips Audio Extensions!) ====================
@@ -343,22 +419,52 @@
     return words.length >= 2 ? words : null;
   }
 
+  function unescapeXmlEntities(str) {
+    return String(str || '')
+      .replace(/&quot;/g, '"')
+      .replace(/&apos;|&#0?39;/g, "'")
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&#10;/g, '\n')
+      .replace(/&#13;/g, '\r')
+      .replace(/&nbsp;/g, ' ')
+      .replace(/&amp;/g, '&');
+  }
+
+  function isPlaceholderTransText(text) {
+    const t = String(text || '').trim();
+    if (!t || t === '//' || t === '/' || t === '///') return true;
+    return false;
+  }
+
   function attachTransLines(mainLines, rawTrans) {
     if (!rawTrans || !mainLines.length) return;
-    const transLines = parseStandardLrc(rawTrans);
-    for (const tl of transLines) {
-      let best = null;
-      let bestDiff = 0.75;
-      for (const ml of mainLines) {
-        const d = Math.abs(ml.time - tl.time);
-        if (d < bestDiff) {
-          bestDiff = d;
-          best = ml;
+    const transLines = parseStandardLrc(unescapeXmlEntities(rawTrans))
+      .filter((tl) => !isPlaceholderTransText(tl.text));
+    if (!transLines.length) return;
+
+    // Build all candidate (mainIdx, transIdx, diff) pairs within tolerance and assign greedily by closest timestamp
+    const pairs = [];
+    for (let i = 0; i < mainLines.length; i++) {
+      const ml = mainLines[i];
+      if (ml.trans) continue;
+      for (let j = 0; j < transLines.length; j++) {
+        const tl = transLines[j];
+        if (ml.text === tl.text) continue;
+        const diff = Math.abs(ml.time - tl.time);
+        if (diff <= 1.2) {
+          pairs.push({ i, j, diff });
         }
       }
-      if (best && !best.trans && best.text !== tl.text) {
-        best.trans = tl.text;
-      }
+    }
+    pairs.sort((a, b) => a.diff - b.diff);
+    const usedMain = new Set();
+    const usedTrans = new Set();
+    for (const p of pairs) {
+      if (usedMain.has(p.i) || usedTrans.has(p.j)) continue;
+      usedMain.add(p.i);
+      usedTrans.add(p.j);
+      mainLines[p.i].trans = transLines[p.j].text;
     }
   }
 
@@ -376,11 +482,13 @@
       }
       const afterBrackets = lineNoBom.replace(/\[\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?\]/g, '');
       const words = times.length === 1 ? parseEnhancedInlineWords(afterBrackets) : null;
-      const clean = afterBrackets
-        .replace(/<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>/g, '')
-        .trim()
-        .replace(/^\[(ti|ar|al|by|offset|re|ve|id|hash|sign|qq|total|language):[^\]]*\]$/i, '')
-        .trim();
+      const clean = unescapeXmlEntities(
+        afterBrackets
+          .replace(/<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>/g, '')
+          .trim()
+          .replace(/^\[(ti|ar|al|by|offset|re|ve|id|hash|sign|qq|total|language|kana):[^\]]*\]$/i, '')
+          .trim()
+      );
       if (times.length > 0 && clean) {
         for (const t of times) {
           lines.push({ time: t, text: clean, trans: '', words });
@@ -394,15 +502,13 @@
   function parseQrcLines(rawQrc) {
     let qrcBody = String(rawQrc || '');
     if (qrcBody.includes('LyricContent=')) {
-      const m = /LyricContent="([\s\S]*?)"/.exec(qrcBody);
+      const m = /LyricContent="([\s\S]*)"\s*(?:\/?>|\s+LyricType=)/i.exec(qrcBody)
+        || /LyricContent="([\s\S]*)"/.exec(qrcBody);
       if (m) {
-        qrcBody = m[1]
-          .replace(/&quot;/g, '"')
-          .replace(/&apos;/g, "'")
-          .replace(/&lt;/g, '<')
-          .replace(/&gt;/g, '>')
-          .replace(/&amp;/g, '&');
+        qrcBody = unescapeXmlEntities(m[1]);
       }
+    } else {
+      qrcBody = unescapeXmlEntities(qrcBody);
     }
     const lines = [];
     const lineRx = /^\[(\d+),(\d+)\](.*)$/;
@@ -443,6 +549,8 @@
 
   function parseLrcText(rawMain, rawTrans, formatHint = '') {
     const src = String(rawMain || '');
+    const offsetMs = extractLrcOffsetMs(src);
+    const delaySec = roundOffsetSec(-offsetMs / 1000);
     let mainLines = [];
 
     // Auto-detect NetEase YRC / Kugou KRC / QQ QRC / Enhanced or Standard LRC
@@ -465,6 +573,8 @@
       return {
         synced: false,
         hasWords: false,
+        offsetMs,
+        delaySec,
         lines: plain.map((text, idx) => ({ time: -1, text, trans: '', words: null, idx })),
       };
     }
@@ -473,14 +583,16 @@
     for (const item of mainLines) {
       const prev = merged[merged.length - 1];
       if (prev && Math.abs(prev.time - item.time) < 0.08 && !prev.trans && prev.text !== item.text) {
-        // Keep word-synced line as primary and plain duplicate timestamp line as translation
-        if (!prev.words && item.words) {
-          const oldText = prev.text;
-          prev.text = item.text;
-          prev.words = item.words;
-          prev.trans = oldText;
-        } else {
-          prev.trans = item.text;
+        if (!isPlaceholderTransText(item.text)) {
+          // Keep word-synced line as primary and plain duplicate timestamp line as translation
+          if (!prev.words && item.words) {
+            const oldText = prev.text;
+            prev.text = item.text;
+            prev.words = item.words;
+            if (!isPlaceholderTransText(oldText)) prev.trans = oldText;
+          } else {
+            prev.trans = item.text;
+          }
         }
       } else {
         merged.push({ ...item });
@@ -504,10 +616,10 @@
     }
 
     const hasWords = merged.some((l) => Array.isArray(l.words) && l.words.length >= 2);
-    return { synced: true, hasWords, lines: merged };
+    return { synced: true, hasWords, offsetMs, delaySec, lines: merged };
   }
 
-  function serializeBilingualLrc(lines) {
+  function serializeBilingualLrc(lines, delaySec = 0) {
     const fmt = (sec, angle = false) => {
       const safe = Math.max(0, sec);
       const m = Math.floor(safe / 60);
@@ -517,6 +629,8 @@
       return angle ? `<${inner}>` : `[${inner}]`;
     };
     const out = [];
+    const offsetMs = Math.round(-roundOffsetSec(delaySec) * 1000);
+    if (offsetMs !== 0) out.push(`[offset:${offsetMs}]`);
     for (const l of lines) {
       if (l.time >= 0) {
         if (Array.isArray(l.words) && l.words.length >= 2) {
@@ -602,8 +716,11 @@
             status: 'loaded',
             source: parsed.hasWords ? 'ESLyric 歌词库 · 逐字' : 'ESLyric 歌词库',
             sourcePath: bestFile,
+            isSaved: true,
+            localSource: 'eslyric',
             synced: parsed.synced,
             hasWords: parsed.hasWords,
+            delaySec: parsed.delaySec || 0,
             lines: parsed.lines,
             rawText: rd.content,
           };
@@ -827,6 +944,55 @@
     }));
   }
 
+  async function inflateZlibTolerant(bytes) {
+    if (!bytes || !bytes.length || typeof DecompressionStream !== 'function') return '';
+    try {
+      const ds = new DecompressionStream('deflate');
+      const writer = ds.writable.getWriter();
+      const writeDone = writer.write(bytes).then(() => writer.close()).catch(() => {});
+      const reader = ds.readable.getReader();
+      const chunks = [];
+      let totalLen = 0;
+      try {
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          if (value && value.length) {
+            chunks.push(value);
+            totalLen += value.length;
+          }
+        }
+      } catch {
+        // Chromium's DecompressionStream throws "Junk found after end of compressed data"
+        // when 3DES-ECB trailing 0x00 padding follows the zlib stream even though all
+        // decompressed payload bytes were already emitted cleanly!
+      }
+      await writeDone;
+      if (!totalLen) return '';
+      const merged = new Uint8Array(totalLen);
+      let off = 0;
+      for (const c of chunks) {
+        merged.set(c, off);
+        off += c.length;
+      }
+      return new TextDecoder('utf-8').decode(merged);
+    } catch {
+      return '';
+    }
+  }
+
+  function decodeBase64Utf8(b64) {
+    if (!b64) return '';
+    try {
+      const bin = atob(String(b64).replace(/\s+/g, ''));
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new TextDecoder('utf-8').decode(bytes);
+    } catch {
+      return '';
+    }
+  }
+
   async function decodeKugouKrc(base64Content) {
     if (!base64Content || typeof DecompressionStream !== 'function') return '';
     try {
@@ -837,12 +1003,7 @@
       for (let i = 4; i < bin.length; i++) {
         dec[i - 4] = bin.charCodeAt(i) ^ key[(i - 4) % 16];
       }
-      const ds = new DecompressionStream('deflate');
-      const writer = ds.writable.getWriter();
-      writer.write(dec);
-      writer.close();
-      const resp = new Response(ds.readable);
-      return await resp.text();
+      return await inflateZlibTolerant(dec);
     } catch {
       return '';
     }
@@ -994,10 +1155,21 @@
     return out;
   }
 
-  async function decryptQQMusicQrcHex(hexText) {
-    if (!hexText || typeof DecompressionStream !== 'function') return '';
-    const norm = String(hexText).replace(/\s+/g, '').trim();
-    if (!norm || norm.length % 16 !== 0 || !/^[0-9a-fA-F]+$/.test(norm)) return '';
+  async function decryptQQMusicQrcHex(hexText, cryptFlag = 1) {
+    if (!hexText) return '';
+    const raw = String(hexText).trim();
+    if (!raw) return '';
+    // If QQ Music returned unencrypted LRC/QRC or Base64 (crypt === 0)
+    if (cryptFlag === 0) {
+      if (raw.includes('LyricContent=') || /^\[\d{1,3}:\d{2}/m.test(raw)) return raw;
+      const b64Text = decodeBase64Utf8(raw);
+      return b64Text || raw;
+    }
+    const norm = raw.replace(/\s+/g, '');
+    if (!norm || norm.length % 16 !== 0 || !/^[0-9a-fA-F]+$/.test(norm)) {
+      if (raw.includes('LyricContent=') || /^\[\d{1,3}:\d{2}/m.test(raw)) return raw;
+      return decodeBase64Utf8(raw);
+    }
     try {
       if (!_qrcScheduleCache) {
         const key = new TextEncoder().encode('!@#)(*$%123ZXC!@!@#)(NHL');
@@ -1015,11 +1187,12 @@
         for (let k = 0; k < 3; k++) blk = _qrcBlock(blk, _qrcScheduleCache[k]);
         dec.set(blk, i);
       }
-      const ds = new DecompressionStream('deflate');
-      const writer = ds.writable.getWriter();
-      writer.write(dec);
-      writer.close();
-      return await new Response(ds.readable).text();
+      // Tolerant zlib inflate handles 3DES 8-byte trailing 0x00 padding cleanly in Chromium
+      const inflated = await inflateZlibTolerant(dec);
+      if (inflated && inflated.trim()) return inflated;
+      // Fallback: if decrypted bytes were already plain UTF-8 text (non-zlib)
+      const plain = new TextDecoder('utf-8').decode(dec).replace(/\u0000+$/, '');
+      return (plain.includes('[') || plain.includes('LyricContent=')) ? plain : '';
     } catch {
       return '';
     }
@@ -1033,41 +1206,94 @@
   }
 
   function safeDecodeUri(s) {
-    try { return decodeURIComponent(s || ''); } catch { return String(s || ''); }
+    const fixed = String(s || '').replace(/\+/g, ' ');
+    try { return decodeURIComponent(fixed); } catch { return fixed; }
   }
 
   async function searchQQMusic(title, artist, durationSec = 0) {
-    const qs = new URLSearchParams({
-      SONGNAME: title,
-      SINGERNAME: artist || '',
-      TYPE: '2',
-      RANGE_MIN: '1',
-      RANGE_MAX: '12',
-    });
-    const res = await nativeHttp('GET', `https://c.y.qq.com/lyric/fcgi-bin/fcg_search_pc_lrc.fcg?${qs.toString()}`, undefined, {
-      Referer: 'https://y.qq.com',
-      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-    }, 8500);
-    if (!res || res.success === false || (res.status && res.status !== 200) || !res.body) return [];
-
     const songs = [];
-    const body = res.body;
-    const extractCdata = (xml, tag) => {
-      const m = new RegExp(`<${tag}[^>]*>(?:<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>|([^<]*))</${tag}>`, 'i').exec(xml);
-      return safeDecodeUri((m?.[1] ?? m?.[2] ?? '').trim());
+    const seenIds = new Set();
+    const qqHeaders = {
+      Referer: 'https://y.qq.com/',
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
     };
-    const rootSongName = extractCdata(body, 'songname');
-    const rootSinger = extractCdata(body, 'singer');
 
-    const songRx = /<songinfo\b[^>]*\bid=["'](\d+)["'][^>]*>([\s\S]*?)<\/songinfo>/gi;
-    let m;
-    while ((m = songRx.exec(body)) !== null && songs.length < 8) {
-      const id = parseInt(m[1], 10);
-      const inner = m[2] || '';
-      const sTitle = extractCdata(inner, 'name') || rootSongName || title;
-      const sArtist = extractCdata(inner, 'singername') || rootSinger || artist;
-      const sAlbum = extractCdata(inner, 'albumname') || '';
-      if (id > 0) songs.push({ id, title: sTitle, artist: sArtist, album: sAlbum });
+    // 1. Primary: Modern QQ Music desktop search (official songID + songmid + duration + official trans!)
+    const kw = artist ? `${title} ${artist}` : title;
+    try {
+      const searchPayload = {
+        comm: { ct: '19', cv: '1859', uin: '0' },
+        req: {
+          method: 'DoSearchForQQMusicDesktop',
+          module: 'music.search.SearchCgiService',
+          param: { grp: 1, num_per_page: 8, page_num: 1, query: kw, search_type: 0 },
+        },
+      };
+      const sr = await nativeHttp(
+        'POST',
+        'https://u.y.qq.com/cgi-bin/musicu.fcg',
+        JSON.stringify(searchPayload),
+        { ...qqHeaders, 'Content-Type': 'application/json' },
+        8500
+      );
+      if (sr && sr.success !== false && sr.body) {
+        const obj = JSON.parse(sr.body);
+        const list = obj?.req?.data?.body?.song?.list;
+        if (Array.isArray(list)) {
+          for (const item of list) {
+            const id = parseInt(item?.id, 10);
+            if (!id || seenIds.has(id)) continue;
+            seenIds.add(id);
+            const sTitle = item.name || item.title || title;
+            const sArtist = Array.isArray(item.singer) ? item.singer.map((x) => x.name).filter(Boolean).join(' / ') : artist;
+            const sAlbum = item.album?.name || '';
+            const sDur = Number(item.interval) || 0;
+            songs.push({ id, mid: item.mid || '', title: sTitle, artist: sArtist, album: sAlbum, duration: sDur });
+            if (songs.length >= 8) break;
+          }
+        }
+      }
+    } catch {}
+
+    // 2. Fallback / Supplement: Legacy PC lyric search XML endpoint if modern search returned few results
+    if (songs.length < 3) {
+      try {
+        const qs = new URLSearchParams({
+          SONGNAME: title,
+          SINGERNAME: artist || '',
+          TYPE: '2',
+          RANGE_MIN: '1',
+          RANGE_MAX: '12',
+        });
+        const res = await nativeHttp(
+          'GET',
+          `https://c.y.qq.com/lyric/fcgi-bin/fcg_search_pc_lrc.fcg?${qs.toString()}`,
+          undefined,
+          qqHeaders,
+          8500
+        );
+        if (res && res.success !== false && (!res.status || res.status === 200) && res.body) {
+          const body = res.body;
+          const extractCdata = (xml, tag) => {
+            const m = new RegExp(`<${tag}[^>]*>(?:<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>|([^<]*))</${tag}>`, 'i').exec(xml);
+            return safeDecodeUri((m?.[1] ?? m?.[2] ?? '').trim());
+          };
+          const rootSongName = extractCdata(body, 'songname');
+          const rootSinger = extractCdata(body, 'singer');
+          const songRx = /<songinfo\b[^>]*\bid=["'](\d+)["'][^>]*>([\s\S]*?)<\/songinfo>/gi;
+          let m;
+          while ((m = songRx.exec(body)) !== null && songs.length < 8) {
+            const id = parseInt(m[1], 10);
+            if (!id || seenIds.has(id)) continue;
+            seenIds.add(id);
+            const inner = m[2] || '';
+            const sTitle = extractCdata(inner, 'name') || rootSongName || title;
+            const sArtist = extractCdata(inner, 'singername') || rootSinger || artist;
+            const sAlbum = extractCdata(inner, 'albumname') || '';
+            songs.push({ id, mid: '', title: sTitle, artist: sArtist, album: sAlbum, duration: 0 });
+          }
+        }
+      } catch {}
     }
 
     return songs.map((s) => ({
@@ -1076,8 +1302,9 @@
       title: s.title,
       artist: s.artist,
       album: s.album,
-      duration: 0,
+      duration: s.duration || 0,
       async fetchLyrics() {
+        // Primary: GetPlayLyricInfo (QRC word-by-word + official bilingual Chinese translation!)
         const postPayload = {
           comm: {
             _channelid: '0', _os_version: '6.2.9200-2', authst: '', ct: '19', cv: '1873',
@@ -1091,7 +1318,7 @@
             param: {
               albumName: utf8ToBase64(s.album),
               crypt: 1, ct: 19, cv: 1873,
-              interval: Math.round(durationSec || 0),
+              interval: Math.round(s.duration || durationSec || 0),
               lrc_t: 0, qrc: 1, qrc_t: 0, roma: 1, roma_t: 0,
               singerName: utf8ToBase64(s.artist),
               songID: s.id,
@@ -1104,28 +1331,49 @@
           'POST',
           `https://u.y.qq.com/cgi-bin/musicu.fcg?pcachetime=${Date.now()}`,
           JSON.stringify(postPayload),
-          { Referer: 'https://y.qq.com', 'Content-Type': 'application/json' },
+          { ...qqHeaders, 'Content-Type': 'application/json' },
           8500
         );
-        if (!r || r.success === false || !r.body) return null;
-        try {
-          const obj = JSON.parse(r.body);
-          const data = obj?.['music.musichallSong.PlayLyricInfo.GetPlayLyricInfo']?.data;
-          if (!data || !data.lyric) return null;
-          const mainText = await decryptQQMusicQrcHex(data.lyric);
-          if (!mainText || !mainText.trim()) return null;
-          let transText = '';
-          if (data.trans) {
-            const decT = await decryptQQMusicQrcHex(data.trans);
-            if (decT) {
-              transText = decT.split(/\r?\n/).filter((ln) => /^\[\d{1,2}:\d{2}(?:[.:]\d{1,3})?\]/.test(ln)).join('\n');
+        if (r && r.success !== false && r.body) {
+          try {
+            const obj = JSON.parse(r.body);
+            const data = obj?.['music.musichallSong.PlayLyricInfo.GetPlayLyricInfo']?.data;
+            if (data && data.lyric) {
+              const cryptFlag = data.crypt === 0 ? 0 : 1;
+              const mainText = await decryptQQMusicQrcHex(data.lyric, cryptFlag);
+              if (mainText && mainText.trim()) {
+                let transText = '';
+                if (data.trans) {
+                  const decT = await decryptQQMusicQrcHex(data.trans, cryptFlag);
+                  if (decT) {
+                    transText = unescapeXmlEntities(decT)
+                      .split(/\r?\n/)
+                      .filter((ln) => /^\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]/.test(ln.trim()))
+                      .join('\n');
+                  }
+                }
+                const isQrc = mainText.includes('LyricContent=') || /^\[\d+,\d+\].+\(\d+,\d+\)/m.test(mainText);
+                return { rawMain: mainText, rawTrans: transText, format: isQrc ? 'qrc' : 'lrc' };
+              }
+            }
+          } catch {}
+        }
+
+        // Fallback: fcg_query_lyric_new.fcg by songmid (plain LRC + trans if available)
+        if (s.mid) {
+          const lrcJson = await httpGetJson(
+            `https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg?songmid=${encodeURIComponent(s.mid)}&format=json&nobase64=0`,
+            qqHeaders
+          );
+          if (lrcJson?.lyric) {
+            const mainText = unescapeXmlEntities(decodeBase64Utf8(lrcJson.lyric));
+            const transText = lrcJson.trans ? unescapeXmlEntities(decodeBase64Utf8(lrcJson.trans)) : '';
+            if (mainText.trim()) {
+              return { rawMain: mainText, rawTrans: transText, format: 'lrc' };
             }
           }
-          const isQrc = mainText.includes('LyricContent=') || /^\[\d+,\d+\].+\(\d+,\d+\)/m.test(mainText);
-          return { rawMain: mainText, rawTrans: transText, format: isQrc ? 'qrc' : 'lrc' };
-        } catch {
-          return null;
         }
+        return null;
       },
     }));
   }
@@ -1209,8 +1457,11 @@
             return {
               status: 'loaded',
               source: parsed.hasWords ? `${baseSrc} · 逐字` : baseSrc,
+              isSaved: true,
+              localSource: local.source || 'file',
               synced: parsed.synced,
               hasWords: parsed.hasWords,
+              delaySec: parsed.delaySec || 0,
               lines: parsed.lines,
               rawText: local.lyrics,
             };
@@ -1375,6 +1626,12 @@
     findInEslyricFolder,
     parseLrcText,
     serializeBilingualLrc,
+    applyOffsetTagToLrc,
+    extractLrcOffsetMs,
+    roundOffsetSec,
+    getSavedLyricOffset,
+    setSavedLyricOffset,
+    hydrateSavedLyricOffsets,
     cleanSearchQuery,
     normalizeTitle,
     isLikelyInstrumental,

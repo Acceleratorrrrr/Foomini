@@ -140,11 +140,23 @@
 
     const metaEl = document.getElementById('sh-out-meta');
     if (metaEl) {
-      const chips = [`缓冲 ${bufMs} ms`];
-      if (cachedOutputConfig?.bitDepth) chips.push(`${cachedOutputConfig.bitDepth}-bit`);
-      if (cachedOutputConfig?.useDither) chips.push('抖动开');
-      if (cachedOutputConfig?.useFades) chips.push('淡入淡出开');
-      metaEl.innerHTML = chips.map((c) => `<span class="tech-badge">${esc(c)}</span>`).join('');
+      const isAsioMode = /\basio\b|asio\+/i.test(
+        `${curDev?.outputName || ''} ${cachedOutputConfig?.outputName || ''} ${curName}`
+      );
+      const chips = [{ text: `缓冲 ${bufMs} ms` }];
+      if (isAsioMode) {
+        chips.push({
+          text: '驱动自定位深',
+          title: 'ASIO 模式下由硬件驱动接管位深与采样容器，foobar2000 的输出格式选项不生效',
+        });
+      } else if (cachedOutputConfig?.bitDepth) {
+        chips.push({ text: `${cachedOutputConfig.bitDepth}-bit` });
+      }
+      if (cachedOutputConfig?.useDither && !isAsioMode) chips.push({ text: '抖动开' });
+      if (cachedOutputConfig?.useFades) chips.push({ text: '淡入淡出开' });
+      metaEl.innerHTML = chips
+        .map((c) => `<span class="tech-badge"${c.title ? ` title="${esc(c.title)}"` : ''}>${esc(c.text)}</span>`)
+        .join('');
     }
 
     const bufSlider = document.getElementById('sh-out-buf');
@@ -485,6 +497,32 @@
     }
   }
 
+  // ==================== Render: Float & Display Panel ====================
+  function renderFloatDisplayPanel() {
+    const st = hostApi?.getDisplayState?.() || {};
+    const op = Math.max(10, Math.min(100, Number(st.miniFloatOpacity ?? 88)));
+    const slider = document.getElementById('sh-float-opacity');
+    const lbl = document.getElementById('sh-float-opacity-val');
+    if (slider) slider.value = String(op);
+    if (lbl) lbl.textContent = `${op}%`;
+
+    const fBtn = document.getElementById('btn-sh-float-toggle');
+    if (fBtn) {
+      fBtn.textContent = st.miniFloatOpen ? '关闭浮窗' : '开启浮窗';
+      fBtn.className = st.miniFloatOpen ? 'pill-btn danger' : 'pill-btn primary';
+    }
+    const iBtn = document.getElementById('btn-sh-immersive-toggle');
+    if (iBtn) {
+      iBtn.textContent = st.immersiveMode ? '退出沉浸模式' : '进入沉浸模式';
+      iBtn.className = st.immersiveMode ? 'pill-btn danger' : 'pill-btn primary';
+    }
+    const fsBtn = document.getElementById('btn-sh-fullscreen-toggle');
+    if (fsBtn) {
+      fsBtn.textContent = st.trueFullscreen ? '退出真全屏 (Esc)' : '开启真全屏 (F11)';
+      fsBtn.className = st.trueFullscreen ? 'pill-btn primary' : 'pill-btn';
+    }
+  }
+
   // ==================== Navigation & Opening ====================
   async function switchTab(tab) {
     activeTab = tab;
@@ -494,11 +532,13 @@
     document.getElementById('sh-pane-output')?.classList.toggle('hidden', tab !== 'output');
     document.getElementById('sh-pane-sacd')?.classList.toggle('hidden', tab !== 'sacd');
     document.getElementById('sh-pane-dsp')?.classList.toggle('hidden', tab !== 'dsp');
+    document.getElementById('sh-pane-float')?.classList.toggle('hidden', tab !== 'float');
     document.getElementById('sh-pane-about')?.classList.toggle('hidden', tab !== 'about');
 
     if (tab === 'output') await loadOutputData();
     else if (tab === 'sacd') await loadSacdData();
     else if (tab === 'dsp') await loadDspData();
+    else if (tab === 'float') renderFloatDisplayPanel();
   }
 
   async function open(initialTab = 'output') {
@@ -568,6 +608,30 @@
     document.getElementById('btn-sh-dsp-apply-preset')?.addEventListener('click', applySelectedDspPreset);
     document.getElementById('btn-sh-dsp-clear')?.addEventListener('click', clearDspChain);
     document.getElementById('btn-sh-dsp-refresh')?.addEventListener('click', loadDspData);
+
+    // Floating Mini-Player & Immersive Display controls
+    document.getElementById('sh-float-opacity')?.addEventListener('input', (e) => {
+      const v = Number(e.target.value);
+      const lbl = document.getElementById('sh-float-opacity-val');
+      if (lbl) lbl.textContent = `${v}%`;
+      hostApi.setMiniFloatOpacity?.(v);
+    });
+    document.getElementById('btn-sh-float-toggle')?.addEventListener('click', async () => {
+      await hostApi.toggleMiniFloat?.();
+      renderFloatDisplayPanel();
+    });
+    document.getElementById('btn-sh-float-reset')?.addEventListener('click', async () => {
+      await hostApi.resetMiniFloatBounds?.();
+      renderFloatDisplayPanel();
+    });
+    document.getElementById('btn-sh-immersive-toggle')?.addEventListener('click', async () => {
+      hostApi.closeModal('modal-settings-hub');
+      await hostApi.toggleImmersiveMode?.();
+    });
+    document.getElementById('btn-sh-fullscreen-toggle')?.addEventListener('click', async () => {
+      await hostApi.toggleTrueFullscreen?.();
+      renderFloatDisplayPanel();
+    });
   }
 
   global.SettingsHub = {
@@ -577,5 +641,6 @@
     },
     open,
     switchTab,
+    refreshDisplay: renderFloatDisplayPanel,
   };
 })(window);
