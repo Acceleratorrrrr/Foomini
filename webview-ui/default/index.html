@@ -18,13 +18,18 @@
   <!-- Custom Frameless Glass Titlebar -->
   <header id="titlebar">
     <div class="tb-left">
-      <div class="brand-pill" id="brand-badge" title="Foomini v2.0.2 · foobar2000 WebView2">
+      <div class="brand-pill" id="brand-badge" title="Foomini v2.1.0-beta.1 · foobar2000 WebView2">
         <span class="brand-dot"></span>
         <span class="brand-name">Foomini</span>
       </div>
       <button class="tb-chip" id="btn-prefs" title="打开设置菜单（输出 / SACD / DSP 管理 / 关于 / 详细设置）">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         <span>设置</span>
+      </button>
+      <button class="tb-chip" id="btn-library-source" title="选择曲库来源：在「本地曲库」与「远程 NAS / 服务端只读曲库」之间一键切换">
+        <svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+        <span id="remote-badge-text">本地库</span>
+        <span style="font-size:10px;opacity:0.75;margin-left:1px;">▾</span>
       </button>
     </div>
 
@@ -48,6 +53,10 @@
       <button class="tb-chip" id="btn-touch-mode" title="手机串流 / 触控适配模式（单击播歌、放大触控热区、长按菜单）">
         <svg viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-4 0v4M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8l-1.6-1.6a2 2 0 0 0-2.8 2.8l5.1 5.1A6 6 0 0 0 11 22h2a6 6 0 0 0 6-6v-5a2 2 0 0 0-1-1.73"/></svg>
         <span id="touch-mode-label">触控</span>
+      </button>
+      <button class="tb-chip" id="btn-album-explore" title="专辑探索：按专辑封面去重归类的书架与收藏夹 (Alt+E)">
+        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="16" rx="1"/><path d="M17 5l4 14-3.5 1L13.5 6z" fill="none"/></svg>
+        <span>探索</span>
       </button>
       <button class="tb-chip" id="btn-immersive" title="进入沉浸模式（单画面封面 + 歌词 + 播控；与 F11 真全屏独立开关）">
         <svg viewBox="0 0 24 24"><circle cx="9" cy="12" r="4.5"/><path d="M16 8h5M16 12h4M16 16h5"/></svg>
@@ -107,6 +116,7 @@
       <div class="imm-hud-actions">
         <button class="mini-btn" id="imm-btn-prefs" title="打开设置菜单（输出 / SACD / DSP / 浮窗）">设置</button>
         <button class="mini-btn" id="imm-btn-appearance" title="外观材质、透明度与背景频谱设置">外观</button>
+        <button class="mini-btn" id="imm-btn-explore" title="打开专辑探索书架与收藏夹 (Alt+E)">专辑探索</button>
         <button class="mini-btn accent-btn" id="imm-btn-search" title="ESLyric 多源搜词">搜词</button>
         <span class="lrc-offset-group" id="imm-offset-group" title="歌词延迟微调（0.1s 步进，点击数值归零）">
           <button class="mini-btn" id="imm-delay-minus" title="歌词提前 0.1s (-0.1s)">-0.1s</button>
@@ -145,6 +155,17 @@
           <div id="imm-hires-badge" class="cover-hires-badge hidden" title="Sony Hi-Res Audio 高解析度音频认证"></div>
           <button id="imm-heart-btn" class="cover-heart-btn" title="添加红心收藏" aria-label="单曲红心"></button>
         </div>
+        <div id="imm-inst-meta" class="imm-inst-meta" aria-hidden="true">
+          <div class="imm-title-row">
+            <h1 id="imm-inst-title" class="imm-track-title">等待播放</h1>
+            <span id="imm-inst-spec" class="imm-spec-badge hidden"></span>
+          </div>
+          <div id="imm-inst-artist" class="imm-track-artist">选择一首歌曲开始聆听</div>
+          <div class="imm-inst-subrow">
+            <span id="imm-inst-pill" class="imm-inst-pill">🎼 纯音乐 · Instrumental</span>
+            <button id="imm-inst-search-btn" class="imm-inst-link hidden" title="手动搜索歌词">搜词</button>
+          </div>
+        </div>
       </div>
 
       <div class="imm-right">
@@ -155,7 +176,13 @@
           </div>
           <div id="imm-track-artist" class="imm-track-artist">选择一首歌曲开始聆听</div>
         </div>
-        <div id="imm-lyrics-stage" class="imm-lyrics-stage"></div>
+        <div id="imm-lyrics-shell" class="imm-lyrics-shell">
+          <div id="imm-lyrics-stage" class="imm-lyrics-stage artistic-lyrics"></div>
+          <div id="imm-interlude-pill" class="imm-interlude-pill" aria-hidden="true">
+            <span class="il-dots"><span class="il-dot"></span><span class="il-dot"></span><span class="il-dot"></span></span>
+            <span class="il-bar"><i id="imm-interlude-bar-fill"></i></span>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -185,7 +212,9 @@
           <div id="imm-seek-wrap" class="imm-seek-wrap" title="点击或拖动跳转进度">
             <div class="imm-seek-track">
               <div id="imm-seek-fill" class="imm-seek-fill"></div>
-              <div id="imm-seek-thumb" class="imm-seek-thumb"></div>
+              <div id="imm-seek-thumb-track" class="imm-seek-thumb-track">
+                <div id="imm-seek-thumb" class="imm-seek-thumb"></div>
+              </div>
             </div>
           </div>
           <span id="imm-t-tot" class="imm-time">0:00</span>
@@ -206,9 +235,94 @@
 
     <div class="imm-corner-tools" aria-label="沉浸模式快捷开关">
       <button class="imm-micro-btn active" id="imm-btn-trans" title="显示 / 隐藏双语翻译">译</button>
+      <button class="imm-micro-btn hidden" id="imm-btn-romaji" title="显示 / 隐藏日/韩语罗马音">音</button>
       <button class="imm-micro-btn" id="imm-btn-vinyl" title="切换方形 / 圆形黑胶旋转封面">圆</button>
       <button class="imm-micro-btn" id="imm-btn-desktop-lrc" title="开关桌面歌词">词</button>
       <button class="imm-micro-btn" id="imm-btn-mini-float" title="开关桌面迷你浮窗">浮</button>
+    </div>
+  </section>
+
+  <!-- Album Explorer: Cover-Grouped Tactile Bookshelf & Collection Stage -->
+  <section id="album-explorer-stage" class="ax-stage hidden" aria-label="专辑探索">
+    <header class="ax-header">
+      <div class="ax-head-left">
+        <button class="pill-btn ax-back-btn" id="ax-btn-close" title="返回播放器 (Esc)">← 返回</button>
+        <div class="ax-brand-block">
+          <div class="ax-title-row">
+            <h2>专辑探索</h2>
+            <span class="tech-badge" id="ax-stats-pill">加载中…</span>
+          </div>
+          <div class="ax-progress-wrap hidden" id="ax-progress-wrap">
+            <span class="ax-progress-track"><i id="ax-progress-fill"></i></span>
+            <span class="ax-progress-text" id="ax-progress-text">正在按封面归类…</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="ax-head-center">
+        <div class="ax-search-box">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="text" id="ax-search-input" class="ax-search-input" placeholder="搜索专辑名、艺术家或曲目…" autocomplete="off" />
+        </div>
+        <div class="ax-filter-pills" id="ax-filter-pills">
+          <button class="ax-pill active" data-ax-filter="all" type="button">全部</button>
+          <button class="ax-pill" data-ax-filter="pinned" type="button">★ 收藏夹</button>
+          <button class="ax-pill" data-ax-filter="loved" type="button">♥ 含红心</button>
+          <button class="ax-pill" data-ax-filter="hires" type="button">Hi-Res</button>
+          <button class="ax-pill hidden" data-ax-filter="nocover" type="button">无封面</button>
+        </div>
+      </div>
+
+      <div class="ax-head-right">
+        <select id="ax-sort-select" class="ax-sort-select" title="专辑排序方式">
+          <option value="tracks">按曲目数</option>
+          <option value="name">按专辑名</option>
+          <option value="artist">按艺术家</option>
+          <option value="shuffle">随机漫游</option>
+        </select>
+        <div class="ax-view-toggle" id="ax-view-toggle" role="group" aria-label="视图切换">
+          <button class="ax-view-btn active" data-ax-view="shelf" type="button" title="专辑书架视图">书架</button>
+          <button class="ax-view-btn" data-ax-view="grid" type="button" title="画廊网格视图">画廊</button>
+        </div>
+        <button class="mini-btn accent-btn" id="ax-btn-surprise" type="button" title="随机抽取一张专辑展开探索">🎲 漫游</button>
+        <button class="mini-btn" id="ax-btn-refresh" type="button" title="重新扫描曲库并按封面归类">↻</button>
+      </div>
+    </header>
+
+    <div class="ax-scroll" id="ax-scroll"></div>
+
+    <!-- Shared-Element FLIP Album Detail Drawer -->
+    <div class="ax-detail-overlay hidden" id="ax-detail-overlay" role="dialog" aria-modal="true" aria-label="专辑详情">
+      <div class="ax-detail-card" id="ax-detail-card">
+        <div class="ax-detail-ambient" aria-hidden="true"></div>
+        <div class="ax-detail-topbar">
+          <button class="pill-btn" id="ax-detail-back" type="button">← 返回书架</button>
+          <div class="ax-detail-nav">
+            <button class="mini-btn" id="ax-detail-prev" type="button" title="上一张专辑 (←)">‹ 上一张</button>
+            <button class="mini-btn" id="ax-detail-next" type="button" title="下一张专辑 (→)">下一张 ›</button>
+          </div>
+        </div>
+        <div class="ax-detail-body">
+          <div class="ax-detail-left">
+            <div class="ax-detail-cover-shell">
+              <div class="ax-detail-cover" id="ax-detail-cover"></div>
+            </div>
+            <h3 class="ax-detail-title" id="ax-detail-title">专辑标题</h3>
+            <div class="ax-detail-artist" id="ax-detail-artist">艺术家</div>
+            <div class="ax-detail-badges" id="ax-detail-badges"></div>
+            <div class="ax-detail-actions">
+              <button class="pill-btn primary" id="ax-detail-play" type="button">▶ 全部播放</button>
+              <button class="pill-btn" id="ax-detail-shuffle" type="button">🔀 随机</button>
+              <button class="pill-btn ax-detail-pin-btn" id="ax-detail-pin" type="button">收藏到书架</button>
+              <button class="pill-btn" id="ax-detail-queue" type="button">＋ 队列</button>
+              <button class="pill-btn" id="ax-detail-batch" type="button" title="批量修改此封面专辑的标签与播放增益">批量改标/增益</button>
+            </div>
+          </div>
+          <div class="ax-detail-right">
+            <div class="ax-detail-tracks" id="ax-detail-tracks"></div>
+          </div>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -318,6 +432,25 @@
             <input type="checkbox" id="chk-touch-mode" />
           </label>
           <label class="ctrl-row">
+            <span>沉浸歌词风格</span>
+            <select id="sel-imm-lyric-style">
+              <option value="artistic">艺术质感（景深 · 柔边扫光 · 音频呼吸 · 副歌高光）</option>
+              <option value="classic">经典清晰（标准滚动 · 无虚化）</option>
+            </select>
+          </label>
+          <label class="ctrl-row">
+            <span>沉浸歌词字体</span>
+            <select id="sel-imm-lyric-font">
+              <option value="sans">现代无衬线（清晰通透）</option>
+              <option value="serif">文艺衬线体（黑胶歌词本 · 宋/明朝）</option>
+              <option value="kai">清雅楷体（民谣 / 古风韵味）</option>
+            </select>
+          </label>
+          <label class="ctrl-row">
+            <span>沉浸模式显示罗马音（需歌词包含罗马音轨）</span>
+            <input type="checkbox" id="chk-imm-romaji" />
+          </label>
+          <label class="ctrl-row">
             <span>严格歌名匹配歌词（未匹配视为纯音乐不自动拉取）</span>
             <input type="checkbox" id="chk-strict-lyrics" checked />
           </label>
@@ -339,7 +472,7 @@
       <div class="modal-header">
         <div>
           <h3 id="lrc-modal-title">ESLyric 多源歌词搜索</h3>
-          <p id="lrc-modal-sub">自动并行检索 ESLyric 本地库、QQ音乐 (QRC 逐字)、网易云 (YRC 逐字)、酷狗 (KRC)、LRCLIB 与 eLyrics，可预览并一键选用</p>
+          <p id="lrc-modal-sub">自动并行检索 ESLyric 本地库、AMLL TTML (逐字)、QQ音乐 (QRC)、网易云 (YRC)、酷狗 (KRC)、LRCLIB 与 eLyrics，按相似度与时长差综合排序</p>
         </div>
         <button class="icon-close" data-close="modal-lyric-search">×</button>
       </div>
@@ -366,6 +499,15 @@
     </div>
   </div>
 
+  <!-- Library Source Switcher Menu (Local Library <-> Remote NAS Read-Only Receiver) -->
+  <div id="lib-source-menu" class="pl-ctx-menu hidden" role="menu" style="min-width:236px;">
+    <button class="pl-ctx-item" id="lsm-local" data-lsm-act="local">✓ 💻 本地曲库（本机 foobar2000）</button>
+    <button class="pl-ctx-item" id="lsm-remote" data-lsm-act="remote">📡 远程服务端曲库（只读）</button>
+    <div class="pl-ctx-sep"></div>
+    <button class="pl-ctx-item hidden" id="lsm-reconnect" data-lsm-act="reconnect">🔄 重新连接 / 刷新远程曲库</button>
+    <button class="pl-ctx-item" id="lsm-config" data-lsm-act="config">⚙️ 配置远程地址 / 音质 / 后门…</button>
+  </div>
+
   <!-- Playlist Context Menu -->
   <div id="pl-context-menu" class="pl-ctx-menu hidden" role="menu">
     <button class="pl-ctx-item" data-pl-act="rename">✏️ 重命名播放列表</button>
@@ -390,6 +532,20 @@
     <button class="pl-ctx-item danger" data-tr-act="remove" id="tctx-remove-item">🗑️ 从播放列表移除</button>
     <div class="pl-ctx-sep"></div>
     <button class="pl-ctx-item" data-tr-act="native">⚙️ foobar2000 原生右键菜单 ▸</button>
+  </div>
+
+  <!-- Immersive Lyric Line Context Menu (Manual Chorus Marking) -->
+  <div id="imm-lyric-context-menu" class="pl-ctx-menu imm-lrc-ctx-menu hidden" role="menu">
+    <div class="imm-lrc-ctx-head">
+      <div class="imm-lrc-ctx-meta" id="ilctx-meta">第 1 句 · 非副歌</div>
+      <div class="imm-lrc-ctx-preview" id="ilctx-preview"></div>
+    </div>
+    <div class="pl-ctx-sep"></div>
+    <button class="pl-ctx-item accent" data-il-act="toggle-line" id="ilctx-toggle-line">✨ 将此句设为副歌</button>
+    <button class="pl-ctx-item" data-il-act="toggle-section" id="ilctx-toggle-section">🌟 将本段设为副歌</button>
+    <div class="pl-ctx-sep hidden" id="ilctx-reset-sep"></div>
+    <button class="pl-ctx-item hidden" data-il-act="reset-auto" id="ilctx-reset-auto">↺ 恢复自动副歌判断</button>
+    <div class="imm-lrc-ctx-foot" id="ilctx-foot">已保存歌词 · 修改将自动记忆</div>
   </div>
 
   <!-- Single-Track Manual Tag Editor Modal -->
@@ -646,9 +802,13 @@
             <span class="sh-nav-icon">🪟</span>
             <span class="sh-nav-text"><strong>浮窗与显示</strong><small>透明度 · 沉浸 · 全屏</small></span>
           </button>
+          <button class="sh-nav-btn" data-sh-tab="cast">
+            <span class="sh-nav-icon">📡</span>
+            <span class="sh-nav-text"><strong>网播与投放</strong><small>手机串流 · DLNA</small></span>
+          </button>
           <button class="sh-nav-btn" data-sh-tab="about">
             <span class="sh-nav-icon">ℹ️</span>
-            <span class="sh-nav-text"><strong>关于</strong><small>Foomini v2.0.2 · 署名</small></span>
+            <span class="sh-nav-text"><strong>关于</strong><small>Foomini v2.1.0-beta.1 · 署名</small></span>
           </button>
           <div class="sh-nav-spacer"></div>
           <button class="sh-nav-btn detailed" id="btn-sh-detailed-nav">
@@ -823,6 +983,116 @@
                   </div>
                   <button class="pill-btn" id="btn-sh-fullscreen-toggle">开启真全屏</button>
                 </div>
+                <label class="ctrl-row" style="margin-top:8px;">
+                  <span>沉浸歌词形态</span>
+                  <select id="sh-imm-lyric-style">
+                    <option value="artistic">艺术质感（景深 · 柔边扫光 · 音频呼吸 · 副歌高光）</option>
+                    <option value="classic">经典清晰（标准滚动 · 无虚化）</option>
+                  </select>
+                </label>
+                <label class="ctrl-row" style="margin-top:6px;">
+                  <span>沉浸歌词字体</span>
+                  <select id="sh-imm-lyric-font">
+                    <option value="sans">现代无衬线（清晰通透）</option>
+                    <option value="serif">文艺衬线体（黑胶歌词本 · 宋/明朝）</option>
+                    <option value="kai">清雅楷体（民谣 / 古风韵味）</option>
+                  </select>
+                </label>
+                <label class="ctrl-row" style="margin-top:6px;">
+                  <span>沉浸模式显示罗马音</span>
+                  <input type="checkbox" id="sh-imm-romaji" />
+                </label>
+              </div>
+            </div>
+          </section>
+
+          <!-- Network Streaming & DLNA Cast Pane -->
+          <section id="sh-pane-cast" class="sh-pane hidden">
+            <div class="sh-card" id="sh-remote-card">
+              <div class="sh-card-head">
+                <div>
+                  <div class="section-label">远程 NAS / 异地只读接收模式（出差 / 回家电脑完整体验）</div>
+                  <div class="sh-current-dev" id="sh-remote-status-title">未启用（当前使用本机曲库）</div>
+                </div>
+                <div class="sh-meta-badges" id="sh-remote-badges"></div>
+              </div>
+              <div class="sh-sub-note" id="sh-remote-sub-info" style="margin-bottom:10px;">
+                开启后，本机 Foomini 将完整保留 WASAPI/ASIO/DSD、BSP 平铺、沉浸歌词、桌面词、迷你浮窗与 480 点响度曲线，直接拉取家里 NAS 歌单并默认严格只读不回写。
+              </div>
+              <label class="ctrl-row" style="margin-bottom:8px;">
+                <span>启用远程 NAS 接收模式（完整复刻家里电脑体验，默认只读）</span>
+                <input type="checkbox" id="chk-sh-remote-enable" />
+              </label>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px;">
+                <div>
+                  <div class="sh-sub-note" style="margin-bottom:4px;">局域网地址（在家优先直连）</div>
+                  <input type="text" id="inp-sh-remote-lan" class="glass-input" style="width:100%;" placeholder="如 http://192.168.0.200:18499" />
+                </div>
+                <div>
+                  <div class="sh-sub-note" style="margin-bottom:4px;">异地地址（EasyTier IP 或本机转发）</div>
+                  <input type="text" id="inp-sh-remote-wan" class="glass-input" style="width:100%;" placeholder="如 http://127.0.0.1:18499 或 http://10.126.126.1:18499" />
+                </div>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:8px;">
+                <div>
+                  <div class="sh-sub-note" style="margin-bottom:4px;">异地流媒体音质</div>
+                  <select id="sel-sh-remote-quality" class="glass-input" style="width:100%;">
+                    <option value="flac">无损 FLAC（异地推荐 · 省一半流量）</option>
+                    <option value="raw">原码直通（局域网 / DSD 原文件）</option>
+                    <option value="opus">省流 Opus 256k（弱网 / 酒店秒开）</option>
+                    <option value="wav">无损 PCM WAV（兼容模式）</option>
+                  </select>
+                </div>
+                <div>
+                  <div class="sh-sub-note" style="margin-bottom:4px;">访问令牌 Token（可选）</div>
+                  <input type="password" id="inp-sh-remote-token" class="glass-input" style="width:100%;" placeholder="服务端未设可留空" />
+                </div>
+                <div>
+                  <div class="sh-sub-note" style="margin-bottom:4px;">后门写入密钥（留空=严格只读）</div>
+                  <input type="password" id="inp-sh-remote-wkey" class="glass-input" style="width:100%;" placeholder="默认留空，只读不回写" />
+                </div>
+              </div>
+              <div class="sh-btn-row" style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="pill-btn primary" id="btn-sh-remote-apply">保存并连接 / 刷新曲库</button>
+                <button class="pill-btn" id="btn-sh-remote-test">仅测试连接</button>
+              </div>
+            </div>
+
+            <div class="sh-card">
+              <div class="sh-card-head">
+                <div>
+                  <div class="section-label">Foomini Cast 网播服务状态</div>
+                  <div class="sh-current-dev" id="sh-cast-status-title">正在检测本地网播服务…</div>
+                </div>
+                <div class="sh-meta-badges" id="sh-cast-badges"></div>
+              </div>
+              <div class="sh-sub-note" id="sh-cast-lan-info">局域网地址将自动识别真实以太网/Wi-Fi 网卡，安卓 App 开机可自动发现。</div>
+              <div class="sh-btn-row" style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="pill-btn primary" id="btn-sh-cast-toggle">一键启动网播</button>
+                <button class="pill-btn" id="btn-sh-cast-refresh">刷新状态</button>
+                <button class="pill-btn" id="btn-sh-cast-copy">复制局域网地址</button>
+                <button class="pill-btn" id="btn-sh-cast-reload">重载曲库索引</button>
+              </div>
+              <label class="ctrl-row" style="margin-top:12px;">
+                <span>随 Foomini 自动在后台开启网播服务（静默启动，无需 UAC）</span>
+                <input type="checkbox" id="chk-sh-cast-autostart" />
+              </label>
+              <div class="sh-sub-note" id="sh-cast-hint" style="margin-top:8px;opacity:0.78;">
+                点击「一键启动网播」即可后台静默运行，无需管理员权限；若在全新电脑上手机或网播设备无法连入，可右键管理员运行一次 <code>FoominiCast\Allow-Firewall.bat</code> 放行端口。
+              </div>
+            </div>
+
+            <div class="sh-card">
+              <div class="sh-card-head">
+                <div class="section-label">局域网 DLNA / UPnP 投放设备</div>
+                <button class="pill-btn" id="btn-sh-cast-scan">扫描局域网设备</button>
+              </div>
+              <div id="sh-cast-dlna-list" class="sh-dev-list" style="margin-top:10px;">
+                <div class="te-empty-hint">点击「扫描局域网设备」自动发现局域网内的 DLNA / UPnP 渲染器</div>
+              </div>
+              <div style="margin-top:10px;display:flex;gap:8px;align-items:center;">
+                <input type="text" id="inp-sh-cast-manual" class="glass-input" placeholder="手动添加设备描述 XML（如 http://192.168.0.50:49152/description.xml）" style="flex:1;" />
+                <button class="pill-btn" id="btn-sh-cast-manual-add">添加</button>
               </div>
             </div>
           </section>
@@ -835,7 +1105,7 @@
                 <div>
                   <div class="sh-about-title-row">
                     <h4>Foomini</h4>
-                    <span class="tech-badge hires">v2.0.2 正式版</span>
+                    <span class="tech-badge hires">v2.1.0 Beta 1</span>
                     <span class="tech-badge">MIT License</span>
                   </div>
                   <p class="sh-sub-note">面向 foobar2000 x64 的现代毛玻璃 WebView2 音频界面 · 自适应 BSP 平铺布局</p>
@@ -888,7 +1158,7 @@
         </div>
       </div>
       <div class="te-footer">
-        <span class="te-empty-hint" style="margin:0;">Foomini v2.0.2 一级设置菜单 · 修改后实时同步至 foobar2000</span>
+        <span class="te-empty-hint" style="margin:0;">Foomini v2.1.0-beta.1 一级设置菜单 · 修改后实时同步至 foobar2000</span>
         <div class="te-footer-right">
           <button class="pill-btn primary" data-close="modal-settings-hub">完成</button>
         </div>
@@ -922,11 +1192,15 @@
 
   <!-- foo_ui_webview2 Official Bridge SDK -->
   <script src="./vendor/bridge.global.js"></script>
+  <script src="./js/remote-client.js"></script>
   <script src="./js/palette.js"></script>
+  <script src="./js/audio-analyzer.js"></script>
+  <script src="./js/lyrics-core.js"></script>
   <script src="./js/lyrics.js"></script>
   <script src="./js/layout.js"></script>
   <script src="./js/tag-tools.js"></script>
   <script src="./js/settings-hub.js"></script>
+  <script src="./js/album-explorer.js"></script>
   <script src="./js/app.js"></script>
 </body>
 </html>

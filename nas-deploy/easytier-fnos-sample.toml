@@ -1,0 +1,36 @@
+# EasyTier 飞牛 fnOS (Wyse 5070) 推荐配置模板（专攻 Foomini 异地无损听歌调优）
+# 将本文件上传至飞牛 NAS（如 /vol1/1000/docker/easytier/config.toml）后修改 network_name / network_secret 即可
+
+instance_name = "foomini-nas"
+hostname = "foomini-nas"
+# 固定 NAS 虚拟内网 IP（手机和异地电脑的“异地地址”即填 http://10.126.126.1:18499）
+ipv4 = "10.126.126.1"
+dhcp = false
+
+listeners = [
+  "tcp://0.0.0.0:11010",
+  "udp://0.0.0.0:11010",
+  "wg://0.0.0.0:11011",
+]
+
+[network_identity]
+network_name = "请改为你自己的私密网络名"
+network_secret = "请改为高强度随机密码"
+
+# 公共节点仅作初始打洞引导；有条件强烈建议换成自己轻量 VPS 的私有中继并启用 private_mode
+[[peer]]
+uri = "tcp://public.easytier.top:11010"
+
+[flags]
+# 开启 QUIC 代理转发虚拟网内 TCP 音频流（BBR 拥塞控制，显著改善高铁/酒店弱网断流与拖动卡顿）
+enable_quic_proxy = true
+# 调低虚拟网卡 MTU 至 1280，避免 4G/5G 与 PPPoE 封装叠加造成分片黑洞
+mtu = 1280
+# 优先开启 IPv6 直连打洞（国内家宽 + 手机 4G/5G 基本均有公网 IPv6，直连跑满上行！）
+disable_ipv6 = false
+# 如自建专属 VPS 中继，取消下一行注释防止陌生网络蹭用中继流量：
+# private_mode = true
+# 仅放行音频网播端口安全建议（在飞牛宿主机执行一次 ufw/nftables 规则，限制 tun0 仅允许访问 18499/tcp）：
+#   sudo iptables -A INPUT -i tun0 -p tcp --dport 18499 -j ACCEPT
+#   sudo iptables -A INPUT -i tun0 -m state --state ESTABLISHED,RELATED -j ACCEPT
+#   sudo iptables -A INPUT -i tun0 -j DROP

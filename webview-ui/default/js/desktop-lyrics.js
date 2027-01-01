@@ -22,7 +22,7 @@
     duration: 0,
     lyricOffsetSec: 0,
     track: null,
-    lyrics: { status: 'idle', lines: [], synced: false, hasWords: false, source: '' },
+    lyrics: { status: 'idle', lines: [], synced: false, isWordByWord: false, hasWords: false, source: '' },
     accent: [120, 168, 255],
     activeIdx: -1,
     activeWordSpans: [],
@@ -266,7 +266,7 @@
     }
 
     const line = l.lines[idx];
-    const hasLineWords = Array.isArray(line.words) && line.words.length >= 2;
+    const hasLineWords = Array.isArray(line.words) && line.words.length >= 1;
     if (hasLineWords) {
       primaryEl.classList.add('has-words');
       primaryEl.innerHTML = line.words

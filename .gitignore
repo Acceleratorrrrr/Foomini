@@ -10,8 +10,20 @@ desktop.ini
 *.zip
 *.rar
 *.7z
+*.apk
+
+# .NET & Android Build Outputs
+cast-server/bin/
+cast-server/obj/
+android/build/
+android/app/build/
+android/.gradle/
+android/app/.cxx/
+android/local.properties
 
 # foobar2000 Local User Data & Caches
+profile/.foomini-audio-cache/
+profile/.foomini-stream-cache/
 profile/playlists-v2.0/
 profile/library-v2.0/
 profile/metadb.sqlite*

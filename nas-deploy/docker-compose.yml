@@ -1,0 +1,55 @@
+# Foomini Cast Server v2.3.0 — 飞牛 fnOS (Wyse 5070 x86_64) Docker Compose 配置
+#
+# 核心特性 (v2.3.0):
+#   - 默认严格只读：手机与异地电脑默认仅可听歌/看歌单/拉响度波形与缓存歌词，所有写入接口返回 403
+#   - 跨平台缓存对齐：桌面 .foomini-audio-cache (480点RMS + 4频段谱 + 副歌判决) / 37首纯音乐 / 歌词延迟 / 内嵌歌词 / 内嵌CUE 100% 同步
+#   - 异地省流转码：支持原码直通 / 无损 FLAC / 省流 Opus 256k，配合 EasyTier 弱网流畅播放
+#
+# 重要提醒：
+#   必须保留 network_mode: host！
+#   只有使用 host 网络，手机 App 才能 UDP 自动发现 NAS，且 NAS 才能通过 SSDP 扫描到局域网的 HiFiMAN EF499 进行零中转直推。
+
+services:
+  foomini-cast:
+    build: .
+    image: foomini-cast:2.3.0
+    container_name: foomini-cast
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      - TZ=Asia/Shanghai
+      # 在手机 App 与异地电脑端显示的服务器名称
+      - FOOMINI_NAME=Foomini · 飞牛NAS
+      # 服务监听端口（同时用于 HTTP API / Web 管理台 / UDP 自动发现）
+      - FOOMINI_PORT=18499
+      # NAS 音乐库目录（支持多目录用分号 ; 分隔）
+      - FOOMINI_MUSIC_DIRS=/music
+      # 持久化数据目录（增量扫描索引、NAS 按需生成的波形与转码缓存）
+      - FOOMINI_DATA_DIR=/data
+
+      # ===== 混合同步模式（100% 复刻电脑端全部歌单 / 红心 / 歌词 / 延迟 / 纯音乐 / 480点波形）=====
+      # 运行 Sync-Foomini-To-NAS.bat 把电脑 Foomini profile 同步到 ./foomini/profile 后取消下方注释：
+      # - FOOMINI_PROFILE_DIR=/foomini/profile
+      # 多盘符路径映射：把你电脑原本分散的音乐根目录分别映射到 NAS 的 /music 子目录
+      # - FOOMINI_PATH_MAPS=G:\music=/music/main;F:\BaiduNetdiskDownloads=/music/baidu;H:\Qmusic=/music/qmusic;G:\迅雷下载=/music/xunlei;D:\Qmusic=/music/qmusic_d
+
+      # ===== 安全与权限（默认严格只读！）=====
+      # 默认不配置任何写入开关，所有远端写入接口（红心/歌词/重载/预热）均返回 403 READ_ONLY_MODE。
+      # 若需主动开后门允许特定设备或同步脚本回写，取消注释并设置高强度密钥：
+      # - FOOMINI_WRITE_KEY=请改为你自己的高强度写入密钥
+      # 若未来打算通过公网域名反代访问，可额外开启全局访问令牌（EasyTier 私网下可留空）：
+      # - FOOMINI_API_TOKEN=请改为你的访问令牌
+
+      # ===== 可选：多网卡环境手动指定真实局域网 IP =====
+      # 服务端已自动屏蔽 EasyTier / Tailscale / Docker 虚拟网卡；若仍需锁定物理网卡 IP 可取消注释：
+      # - FOOMINI_LAN_IP=192.168.0.200
+
+    volumes:
+      # 【必改】左侧改为飞牛 NAS 音乐共享文件夹真实路径（:ro 只读挂载，绝对保护曲库）
+      - /vol1/1000/music:/music:ro
+      # 服务端索引、波形与转码缓存持久化目录
+      - ./data:/data
+      # 【混合模式取消注释】同步过来的电脑 Foomini profile（:ro 只读挂载）
+      # - ./foomini:/foomini:ro
+      # 【可选】独立额外歌词目录
+      # - /vol1/1000/lyrics:/lyrics:ro

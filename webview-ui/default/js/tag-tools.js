@@ -79,10 +79,20 @@
       }
     },
     isLoved(track) {
+      if (global.FoominiRemote?.isRemoteTrack?.(track)) {
+        return !!global.FoominiRemote.isRemoteFavorite(track);
+      }
       const k = getTrackKey(track);
       return !!(k && favMap.has(k));
     },
     setLoved(track, loved) {
+      if (global.FoominiRemote?.isRemoteTrack?.(track)) {
+        if (global.FoominiRemote.isReadOnly()) return this.isLoved(track);
+        const cur = this.isLoved(track);
+        if (cur === !!loved) return cur;
+        global.FoominiRemote.toggleFavoriteOnServer(track).then(() => notifyFavChange()).catch(() => {});
+        return !!loved;
+      }
       const k = getTrackKey(track);
       if (!k) return false;
       if (loved) {
@@ -103,6 +113,14 @@
       return loved;
     },
     toggle(track) {
+      if (global.FoominiRemote?.isRemoteTrack?.(track)) {
+        if (global.FoominiRemote.isReadOnly()) {
+          return { readOnly: true, loved: this.isLoved(track) };
+        }
+        const next = !this.isLoved(track);
+        global.FoominiRemote.toggleFavoriteOnServer(track).then(() => notifyFavChange()).catch(() => {});
+        return next;
+      }
       const next = !this.isLoved(track);
       return this.setLoved(track, next);
     },
@@ -745,8 +763,8 @@
     return buildId3v23Frame('COMM', payload);
   }
 
-  function extractPreservedId3Frames(id3Bytes) {
-    // Preserve APIC (artwork), USLT (lyrics), PRIV, UFID, POPM, etc. from existing ID3v2.3/2.4 chunk
+  function extractPreservedId3Frames(id3Bytes, { skipLyricsFrames = false } = {}) {
+    // Preserve APIC (artwork), USLT/SYLT (lyrics unless explicitly replacing lyrics), PRIV, UFID, POPM, etc.
     const preserved = [];
     if (!id3Bytes || id3Bytes.length < 10) return preserved;
     if (id3Bytes[0] !== 0x49 || id3Bytes[1] !== 0x44 || id3Bytes[2] !== 0x33) return preserved; // 'ID3'
@@ -763,8 +781,12 @@
       pos += (ver === 4 ? extSz : extSz + 4);
     }
     const PRESERVE_IDS = new Set([
-      'APIC', 'USLT', 'SYLT', 'PRIV', 'UFID', 'POPM', 'GEOB', 'PCNT', 'WXXX', 'WOAR', 'MCDI',
+      'APIC', 'PRIV', 'UFID', 'POPM', 'GEOB', 'PCNT', 'WXXX', 'WOAR', 'MCDI',
     ]);
+    if (!skipLyricsFrames) {
+      PRESERVE_IDS.add('USLT');
+      PRESERVE_IDS.add('SYLT');
+    }
     while (pos + 10 <= end) {
       if (id3Bytes[pos] === 0) break; // padding
       const fid = String.fromCharCode(id3Bytes[pos], id3Bytes[pos + 1], id3Bytes[pos + 2], id3Bytes[pos + 3]);
@@ -897,7 +919,8 @@
       const nextPos = dataStart + csize + (csize % 2);
 
       if (cid === 'id3 ' || cid === 'ID3 ') {
-        const existing = extractPreservedId3Frames(wavBytes.subarray(dataStart, dataEnd));
+        const replacingLyrics = Object.keys(mergedTagObj || {}).some((k) => /^(LYRICS|UNSYNCED\s*LYRICS|SYNCED\s*LYRICS)$/i.test(k));
+        const existing = extractPreservedId3Frames(wavBytes.subarray(dataStart, dataEnd), { skipLyricsFrames: replacingLyrics });
         if (existing.length) preservedFrames = existing;
       } else if (cid === 'LIST' && dataEnd - dataStart >= 4 && fourcc(dataStart) === 'INFO') {
         // Drop old ASCII-only LIST/INFO chunk (rebuilt cleanly for ASCII fields only below)
@@ -2620,6 +2643,7 @@
     formatGainDb,
     formatPeak,
     rewriteWavBytesWithId3v2,
+    writeSingleTags: smartWriteSingleTrack,
     parseTitleArtistFromFilename,
     autoFillMissingTagsFromFilename,
   };

@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Foomini</title>
+  <link rel="stylesheet" href="./css/app.css" />
+</head>
+<body>
+  <!-- Dynamic Album-Cover Ambient Frosted Backdrop -->
+  <div id="ambient-bg" class="ambient-bg" aria-hidden="true"></div>
+  <div class="ambient-scrim" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <!-- Minimal Top Header -->
+    <header class="top-bar">
+      <div class="brand">
+        <span class="brand-dot" id="server-dot"></span>
+        <span class="brand-name">Foomini</span>
+      </div>
+
+      <button id="btn-output-pill" class="output-pill" type="button" aria-label="输出与投放">
+        <span class="pill-pulse" id="output-pill-dot"></span>
+        <span id="output-pill-text">本机直出</span>
+        <span class="pill-chev">▾</span>
+      </button>
+
+      <button id="btn-server-open" class="icon-btn" type="button" title="连接电脑" aria-label="连接电脑">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="4" width="20" height="13" rx="2.5"></rect>
+          <path d="M8 21h8M12 17v4"></path>
+        </svg>
+      </button>
+    </header>
+
+    <!-- Main Views -->
+    <main class="main-stage">
+      <!-- View 1: Now Playing -->
+      <section id="view-now" class="view active">
+        <div class="stage-toggle-area" id="stage-flip-area">
+          <!-- Cover Stage -->
+          <div id="cover-stage" class="cover-stage">
+            <div class="cover-frame" id="cover-frame">
+              <img id="now-cover" class="cover-img hidden" alt="" crossorigin="anonymous" />
+              <div id="now-cover-empty" class="cover-empty">
+                <svg viewBox="0 0 64 64" width="54" height="54" fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="32" cy="32" r="24" opacity="0.35"/>
+                  <circle cx="32" cy="32" r="7" opacity="0.6"/>
+                  <path d="M27 25l12 7-12 7z" fill="currentColor" stroke="none" opacity="0.7"/>
+                </svg>
+              </div>
+              <div id="hires-badge" class="hires-badge hidden">
+                <span class="hr-top">Hi-Res</span>
+                <span class="hr-bot">AUDIO</span>
+              </div>
+            </div>
+            <div class="stage-hint">轻触封面查看歌词</div>
+          </div>
+
+          <!-- Lyrics Stage -->
+          <div id="lyrics-stage" class="lyrics-stage hidden">
+            <div id="lyrics-meta-bar" class="lyrics-meta-bar">轻触返回封面 · 长按搜词 / 调延迟</div>
+            <div id="lyrics-scroll" class="lyrics-scroll">
+              <div class="lyrics-empty">暂无同步歌词</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Track Title / Artist / Heart -->
+        <div class="track-meta-row">
+          <div class="track-meta-text">
+            <h1 id="now-title" class="now-title">未在播放</h1>
+            <div id="now-artist" class="now-artist">连接电脑曲库或选择本机音频</div>
+          </div>
+          <button id="btn-now-fav" class="icon-btn fav-btn" type="button" aria-label="收藏红心">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Spec Pills -->
+        <div class="spec-row" id="spec-row">
+          <span class="spec-chip" id="spec-format">待机</span>
+          <span class="spec-chip accent hidden" id="spec-route-chip">Bit-Perfect</span>
+        </div>
+
+        <!-- 480-pt Waveform Seekbar -->
+        <div class="seek-block">
+          <div class="waveform-wrap" id="waveform-wrap">
+            <canvas id="waveform-canvas" class="waveform-canvas"></canvas>
+          </div>
+          <div class="time-row">
+            <span id="time-cur">00:00</span>
+            <span id="time-dur">00:00</span>
+          </div>
+        </div>
+
+        <!-- Transport Controls -->
+        <div class="transport-row">
+          <button id="btn-mode" class="icon-btn subtle" type="button" title="播放模式">
+            <svg id="icon-mode" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/>
+              <polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>
+            </svg>
+          </button>
+
+          <button id="btn-prev" class="icon-btn nav-btn" type="button" aria-label="上一曲">
+            <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor">
+              <path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/>
+            </svg>
+          </button>
+
+          <button id="btn-play" class="play-btn" type="button" aria-label="播放/暂停">
+            <svg id="icon-play" viewBox="0 0 24 24" width="28" height="28" fill="currentColor">
+              <path d="M8 5v14l11-7z"/>
+            </svg>
+          </button>
+
+          <button id="btn-next" class="icon-btn nav-btn" type="button" aria-label="下一曲">
+            <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor">
+              <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/>
+            </svg>
+          </button>
+
+          <button id="btn-queue" class="icon-btn subtle" type="button" title="播放队列">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/>
+              <circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Volume / Bit-Perfect Fixed-Level Bar -->
+        <div class="volume-row" id="volume-row">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" opacity="0.72">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+          </svg>
+          <input id="vol-slider" class="vol-slider" type="range" min="0" max="100" value="100" />
+          <span id="vol-label" class="vol-label">100%</span>
+        </div>
+      </section>
+
+      <!-- View 2: Library -->
+      <section id="view-lib" class="view">
+        <div class="lib-head">
+          <div class="search-box">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+            <input id="lib-search" type="search" placeholder="搜索曲名、歌手、专辑…" autocomplete="off" />
+          </div>
+          <div class="lib-tabs">
+            <button class="seg-btn active" data-lib-tab="playlists">歌单</button>
+            <button class="seg-btn" data-lib-tab="albums">专辑</button>
+            <button class="seg-btn" data-lib-tab="favorites">♥ 红心</button>
+            <button class="seg-btn" data-lib-tab="local">本机</button>
+          </div>
+          <div id="lib-breadcrumb" class="lib-breadcrumb hidden">
+            <button id="btn-lib-back" class="back-chip" type="button">← 返回</button>
+            <span id="lib-crumb-title" class="crumb-title"></span>
+            <button id="btn-lib-play-all" class="playall-chip" type="button">播放全部</button>
+          </div>
+        </div>
+        <div id="lib-list" class="lib-list">
+          <div class="empty-card">
+            <p>正在自动搜索局域网内的电脑端 Foomini…</p>
+            <button id="btn-lib-connect" class="glass-btn primary" type="button">连接电脑曲库</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Minimal Bottom Navigation -->
+    <nav class="bottom-nav">
+      <button class="nav-tab active" data-nav="now" type="button">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/>
+        </svg>
+        <span>正在播放</span>
+      </button>
+      <button class="nav-tab" data-nav="lib" type="button">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>
+        </svg>
+        <span>曲库</span>
+      </button>
+      <button class="nav-tab" id="btn-nav-cast" type="button">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M2 16.1A5 5 0 0 1 5.9 20M2 12.05A9 9 0 0 1 9.95 20M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/>
+          <line x1="2" y1="20" x2="2.01" y2="20"/>
+        </svg>
+        <span>独占 / 投放</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Sheet 1: Output & Remote Cast (USB Exclusive + HiFiMAN EF499 DLNA!) -->
+  <div id="sheet-output" class="sheet-backdrop hidden">
+    <div class="sheet-panel">
+      <div class="sheet-handle"></div>
+      <div class="sheet-head">
+        <div>
+          <h2>音频输出与远程投放</h2>
+          <p id="sheet-output-sub">USB 硬件独占直通 · DLNA / UPnP 无损远程投放</p>
+        </div>
+        <button class="icon-btn" data-close-sheet="sheet-output" type="button">✕</button>
+      </div>
+
+      <div class="sheet-body">
+        <!-- Section 1: USB Exclusive DAC -->
+        <div class="glass-card">
+          <div class="card-head">
+            <span class="card-title">USB 硬件独占直通 (UAC1 / UAC2)</span>
+            <span id="usb-status-badge" class="badge">未插入</span>
+          </div>
+          <div id="usb-dac-detail" class="card-desc">插入 USB DAC（台式解码耳放 / 数字界面 / 便携小尾巴）后可一键绕过安卓 SRC 重采样。</div>
+          <div class="btn-row">
+            <button id="btn-usb-exclusive" class="glass-btn primary" type="button">USB 硬件独占</button>
+            <button id="btn-android-bp" class="glass-btn" type="button">系统 Bit-Perfect</button>
+            <button id="btn-local-std" class="glass-btn" type="button">本机直出</button>
+          </div>
+          <div class="toggle-list">
+            <label class="toggle-row">
+              <div>
+                <strong>固定 100% 满电平输出</strong>
+                <small>零数字衰减 Bit-Perfect，推荐搭配外置解码耳放物理旋钮控音</small>
+              </div>
+              <input type="checkbox" id="chk-usb-fixed" checked />
+            </label>
+            <label class="toggle-row">
+              <div>
+                <strong>DSD DoP 原码直出</strong>
+                <small>DSD64/128 以 0x05/0xFA DoP 封装直通 DAC 硬解</small>
+              </div>
+              <input type="checkbox" id="chk-usb-dop" checked />
+            </label>
+          </div>
+        </div>
+
+        <!-- Section 2: Remote Cast (DLNA / UPnP MediaRenderer) -->
+        <div class="glass-card">
+          <div class="card-head">
+            <span class="card-title">远程投放 (DLNA / UPnP)</span>
+            <button id="btn-dlna-scan" class="mini-btn" type="button">扫描局域网</button>
+          </div>
+          <div class="card-desc">手机仅作控制端，音频由服务端直推局域网网播设备，息屏不断连、零中转损耗。</div>
+          <div id="dlna-list" class="device-list">
+            <div class="empty-hint">点击「扫描局域网」发现支持 DLNA / UPnP 的网播设备</div>
+          </div>
+          <div class="toggle-list">
+            <label class="toggle-row">
+              <div>
+                <strong>无缝播放 (Gapless)</strong>
+                <small>通过 SetNextAVTransportURI 预载下一曲，消除曲间停顿</small>
+              </div>
+              <input type="checkbox" id="chk-dlna-gapless" checked />
+            </label>
+            <label class="toggle-row">
+              <div>
+                <strong>DLNA 优先 DSD 原码直推</strong>
+                <small>渲染器支持 DSF 时直传；否则自动输出 176.4kHz/24bit 无损 WAV</small>
+              </div>
+              <input type="checkbox" id="chk-dlna-dsd" checked />
+            </label>
+          </div>
+          <div class="manual-row">
+            <input id="inp-dlna-manual" class="glass-input" type="url" placeholder="手动添加描述 XML（如 http://192.168.0.x:49152/desc.xml）" />
+            <button id="btn-dlna-add" class="mini-btn" type="button">添加</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sheet 2: NAS / PC Server Connection (LAN + Remote EasyTier Auto-Switch, Read-Only by Default) -->
+  <div id="sheet-server" class="sheet-backdrop hidden">
+    <div class="sheet-panel">
+      <div class="sheet-handle"></div>
+      <div class="sheet-head">
+        <div>
+          <h2>连接 NAS / 电脑曲库</h2>
+          <p id="server-perm-sub">默认严格只读不回写 · 局域网与 EasyTier 异地自动切换</p>
+        </div>
+        <button class="icon-btn" data-close-sheet="sheet-server" type="button">✕</button>
+      </div>
+      <div class="sheet-body">
+        <div class="glass-card">
+          <div class="card-head">
+            <span class="card-title">局域网自动发现</span>
+            <button id="btn-server-scan" class="mini-btn" type="button">重新扫描</button>
+          </div>
+          <div id="server-found-list" class="device-list">
+            <div class="empty-hint">点击「重新扫描」搜索局域网 NAS 或电脑</div>
+          </div>
+        </div>
+
+        <div class="glass-card">
+          <div class="card-head">
+            <span class="card-title">双地址配置（在家内网 / 出门异地自动切）</span>
+            <span id="server-mode-badge" class="badge">未连入</span>
+          </div>
+          <div class="card-desc">局域网地址 1 秒内优先直连；出门切 5G / EasyTier 时自动切换至异地地址，无需每次手改 IP。</div>
+          <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px;">
+            <input id="inp-server-url" class="glass-input" type="url" placeholder="局域网地址：http://192.168.0.200:18499" />
+            <input id="inp-remote-url" class="glass-input" type="url" placeholder="异地 EasyTier 地址：http://10.126.126.1:18499" />
+            <select id="sel-stream-quality" class="glass-input">
+              <option value="auto">智能音质（局域网 WAV / 异地 FLAC 无损）</option>
+              <option value="flac">无损 FLAC（省 50% 流量，推荐异地）</option>
+              <option value="opus">省流 Opus 256k（弱网 / 地铁秒开）</option>
+              <option value="wav">无损 PCM WAV（局域网直通）</option>
+            </select>
+            <input id="inp-access-token" class="glass-input" type="password" placeholder="可选：访问令牌 Token（服务端未设可留空）" />
+            <input id="inp-write-key" class="glass-input" type="password" placeholder="可选：服务端后门写入密钥（留空=严格只读）" />
+            <button id="btn-server-connect" class="glass-btn primary" type="button">保存并自动连接</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sheet 3: Queue -->
+  <div id="sheet-queue" class="sheet-backdrop hidden">
+    <div class="sheet-panel">
+      <div class="sheet-handle"></div>
+      <div class="sheet-head">
+        <div>
+          <h2>当前播放队列</h2>
+          <p id="queue-sub">0 首曲目</p>
+        </div>
+        <button class="icon-btn" data-close-sheet="sheet-queue" type="button">✕</button>
+      </div>
+      <div id="queue-list" class="sheet-body device-list"></div>
+    </div>
+  </div>
+
+  <!-- Sheet 4: Lyrics Search & Delay Control (Long-Press Lyrics) -->
+  <div id="sheet-lyrics" class="sheet-backdrop hidden">
+    <div class="sheet-panel">
+      <div class="sheet-handle"></div>
+      <div class="sheet-head">
+        <div>
+          <h2>歌词匹配与延迟</h2>
+          <p id="lrc-sheet-source">多源精准匹配（AMLL / QQ / 网易云 / 酷狗 / LRCLIB）</p>
+        </div>
+        <button class="icon-btn" data-close-sheet="sheet-lyrics" type="button">✕</button>
+      </div>
+      <div class="sheet-body">
+        <div class="glass-card">
+          <div class="card-head">
+            <span class="card-title">歌词延迟微调（自动记忆）</span>
+            <div class="lrc-quick-btns">
+              <button id="btn-lrc-rematch" class="mini-btn" type="button">重匹配</button>
+              <button id="btn-lrc-inst" class="mini-btn" type="button">纯音乐</button>
+            </div>
+          </div>
+          <div class="lrc-delay-row">
+            <button id="btn-lrc-delay-minus" class="glass-btn" type="button">-0.1s 提前</button>
+            <button id="btn-lrc-delay-reset" class="glass-btn lrc-delay-val" type="button" title="点击归零">0.0s</button>
+            <button id="btn-lrc-delay-plus" class="glass-btn" type="button">+0.1s 延后</button>
+          </div>
+        </div>
+
+        <div class="glass-card">
+          <div class="card-head">
+            <span class="card-title">手动搜索歌词</span>
+          </div>
+          <div class="lrc-search-grid">
+            <input id="inp-lrc-title" class="glass-input" type="text" placeholder="歌曲名" autocomplete="off" />
+            <input id="inp-lrc-artist" class="glass-input" type="text" placeholder="歌手（可选）" autocomplete="off" />
+            <button id="btn-lrc-search" class="mini-btn primary" type="button">搜索</button>
+          </div>
+          <div id="lrc-results-list" class="lrc-results-list">
+            <div class="empty-hint">输入歌名点击搜索，或在打开时自动检索</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="./js/android-lyrics-bridge.js"></script>
+  <script src="./js/lyrics-core.js"></script>
+  <script src="./js/lyrics.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
